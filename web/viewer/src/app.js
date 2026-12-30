@@ -38,8 +38,8 @@
     const pathData = ICONS[name] || '';
     const parser = new DOMParser();
     const doc = parser.parseFromString(`<svg xmlns="${ns}">${pathData}</svg>`, 'image/svg+xml');
-    while (doc.documentElement.firstChild) {
-      tpl.appendChild(document.importNode(doc.documentElement.firstChild, true));
+    for (const child of Array.from(doc.documentElement.childNodes)) {
+      tpl.appendChild(document.importNode(child, true));
     }
     svg.appendChild(tpl);
     return svg;
@@ -108,13 +108,20 @@
     mobile: { label: '390 × 844', w: 390, h: 844 },
   };
 
+  function storageGet(key) {
+    try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch { return null; }
+  }
+  function storageSet(key, val) {
+    try { if (window.localStorage) window.localStorage.setItem(key, val); } catch { /* ignore */ }
+  }
+
   const state = {
     cfg: null,
     loading: true,
     iframeLoaded: false,
     slowLoad: false,
     viewport: window.innerWidth < 640 ? 'auto' : (new URLSearchParams(location.search).get('vp') || 'auto'),
-    collapsed: localStorage.getItem('devsite:toolbar-collapsed') === '1',
+    collapsed: storageGet('devsite:toolbar-collapsed') === '1',
     qrOpen: false,
     drawerOpen: false,
     annotPlacing: false,
@@ -127,7 +134,7 @@
     gateShowPwd: false,
     gateBusy: false,
     gateError: '',
-    authorName: localStorage.getItem('devsite:author') || '',
+    authorName: storageGet('devsite:author') || '',
   };
 
   if (!VIEWPORTS[state.viewport]) state.viewport = 'auto';
@@ -440,7 +447,7 @@
       );
       btn.addEventListener('click', () => {
         state.collapsed = false;
-        localStorage.setItem('devsite:toolbar-collapsed', '0');
+        storageSet('devsite:toolbar-collapsed', '0');
         updateLayoutClasses();
         renderToolbarOnly();
       });
@@ -538,7 +545,7 @@
     const collapseBtn = el('button', { class: 'tb-btn', type: 'button', title: '收起工具栏 (H)', 'aria-label': '收起工具栏' }, icon('up'));
     collapseBtn.addEventListener('click', () => {
       state.collapsed = true;
-      localStorage.setItem('devsite:toolbar-collapsed', '1');
+      storageSet('devsite:toolbar-collapsed', '1');
       updateLayoutClasses();
       renderToolbarOnly();
     });
@@ -874,7 +881,7 @@
     const k = e.key.toLowerCase();
     if (k === 'h') {
       state.collapsed = !state.collapsed;
-      localStorage.setItem('devsite:toolbar-collapsed', state.collapsed ? '1' : '0');
+      storageSet('devsite:toolbar-collapsed', state.collapsed ? '1' : '0');
       updateLayoutClasses();
       renderToolbarOnly();
       renderDimLabel();

@@ -84,8 +84,9 @@ var dangerousAttachmentExtensions = map[string]struct{}{
 // serveRawContent streams a versioned static asset directly from CAS without modifying prototype HTML.
 func (v *Viewer) serveRawContent(w http.ResponseWriter, r *http.Request, outcome *GateOutcome, rawRelPath string, subdomainMode bool) {
 	secCfg := SandboxHeaderConfig{
-		SubdomainMode: subdomainMode,
-		PublicOrigin:  v.cfg.PublicURL,
+		SubdomainMode:   subdomainMode,
+		PublicOrigin:    v.cfg.PublicURL,
+		AllowFrameEmbed: v.cfg.AllowFrameEmbed,
 	}
 	ApplyRawSecurityHeaders(w, secCfg)
 

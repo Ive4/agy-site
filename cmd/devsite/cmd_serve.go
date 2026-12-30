@@ -25,6 +25,7 @@ func newServeCmd() *cobra.Command {
 		previewDomain       string
 		sessionSecret       string
 		allowInsecureCookie bool
+		allowFrameEmbed     bool
 		tunnelMode          string
 		logLevel            string
 	)
@@ -58,6 +59,9 @@ func newServeCmd() *cobra.Command {
 			if cmd.Flags().Changed("allow-insecure-cookie") {
 				cfg.CookieSecure = !allowInsecureCookie
 				cfg.CookieSecureSet = true
+			}
+			if cmd.Flags().Changed("allow-frame-embed") {
+				cfg.AllowFrameEmbed = allowFrameEmbed
 			}
 			if cmd.Flags().Changed("log-level") {
 				cfg.LogLevel = logLevel
@@ -135,6 +139,7 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().StringVar(&previewDomain, "preview-domain", "", "Wildcard preview domain for subdomain sandbox isolation (env: DEVSITE_PREVIEW_DOMAIN)")
 	cmd.Flags().StringVar(&sessionSecret, "session-secret", "", "HMAC secret for session/access cookies (env: DEVSITE_SESSION_SECRET)")
 	cmd.Flags().BoolVar(&allowInsecureCookie, "allow-insecure-cookie", false, "Allow cookies over plain HTTP (for local development)")
+	cmd.Flags().BoolVar(&allowFrameEmbed, "allow-frame-embed", false, "Allow embedding /admin/, /s/, /l/, and /raw/ in outer frames (for local IDE side-pane preview)")
 	cmd.Flags().StringVar(&tunnelMode, "tunnel", "", "Optional temporary public tunnel provider (cloudflared|tailscale)")
 	cmd.Flags().StringVar(&logLevel, "log-level", "info", "Log level (debug|info|warn|error)")
 	return cmd

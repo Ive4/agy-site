@@ -29,5 +29,6 @@ node_modules/
 *.db-shm
 coverage.out
 
-# Git worktrees
+# Git worktrees & machine-local runner config
 .worktrees/
+.agents/agy-runner.json

@@ -26,8 +26,9 @@ const (
 
 // SandboxHeaderConfig controls security response headers for served prototype assets.
 type SandboxHeaderConfig struct {
-	SubdomainMode bool
-	PublicOrigin  string
+	SubdomainMode   bool
+	PublicOrigin    string
+	AllowFrameEmbed bool
 }
 
 // ApplyRawSecurityHeaders sets mandatory security isolation headers on every prototype asset response.
@@ -36,30 +37,38 @@ func ApplyRawSecurityHeaders(w http.ResponseWriter, cfg SandboxHeaderConfig) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 
-	frameAncestors := "'self'"
+	csp := "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; object-src 'none'; base-uri 'self'"
 	corp := "same-origin"
 	if cfg.SubdomainMode {
-		if origin := ExtractOrigin(cfg.PublicOrigin); origin != "" {
-			frameAncestors = origin
+		corp = "cross-origin"
+	}
+	if !cfg.AllowFrameEmbed {
+		frameAncestors := "'self'"
+		if cfg.SubdomainMode {
+			if origin := ExtractOrigin(cfg.PublicOrigin); origin != "" {
+				frameAncestors = origin
+			}
 		}
+		csp += "; frame-ancestors " + frameAncestors
+	} else {
 		corp = "cross-origin"
 	}
 
-	csp := fmt.Sprintf(
-		"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors %s",
-		frameAncestors,
-	)
 	h.Set("Content-Security-Policy", csp)
 	h.Set("Cross-Origin-Resource-Policy", corp)
 }
 
 // ApplyShellSecurityHeaders sets anti-clickjacking and MIME-sniffing protection headers on Viewer Shell HTML.
-func ApplyShellSecurityHeaders(w http.ResponseWriter) {
+// When allowFrameEmbed is true (local IDE side-pane preview mode), frame-blocking headers are omitted.
+func ApplyShellSecurityHeaders(w http.ResponseWriter, allowFrameEmbed ...bool) {
+	allow := len(allowFrameEmbed) > 0 && allowFrameEmbed[0]
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
+	if !allow {
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+	}
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-	h.Set("Content-Security-Policy", "frame-ancestors 'none'")
 	h.Set("Cache-Control", "no-store")
 }
 

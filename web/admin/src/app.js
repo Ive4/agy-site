@@ -27,8 +27,8 @@
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
     const doc = new DOMParser().parseFromString(`<svg xmlns="${ns}">${ICONS[name] || ''}</svg>`, 'image/svg+xml');
-    while (doc.documentElement.firstChild) {
-      svg.appendChild(document.importNode(doc.documentElement.firstChild, true));
+    for (const child of Array.from(doc.documentElement.childNodes)) {
+      svg.appendChild(document.importNode(child, true));
     }
     return svg;
   }
@@ -86,12 +86,38 @@
   let toastTimer = null;
   let sseSource = null;
 
+  function storageGet(key) {
+    try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch { return null; }
+  }
+  function storageSet(key, val) {
+    try { if (window.localStorage) window.localStorage.setItem(key, val); } catch { /* ignore */ }
+  }
+
+  function isLoopbackHost(host) {
+    const h = String(host || '').toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  }
+
+  function localOriginPreviewURL(rawURL, slug) {
+    const fallback = `${location.origin}/s/${encodeURIComponent(slug)}/`;
+    if (!rawURL || typeof rawURL !== 'string') return fallback;
+    try {
+      const u = new URL(rawURL, location.origin);
+      if (isLoopbackHost(location.hostname) && isLoopbackHost(u.hostname) && u.port === location.port) {
+        return `${location.origin}${u.pathname}${u.search}${u.hash}`;
+      }
+      return u.toString();
+    } catch {
+      return fallback;
+    }
+  }
+
   const state = {
     mode: 'detecting', // server | local
     authenticated: false,
     sessionInfo: {},
     route: 'projects', // projects | detail | upload | settings
-    viewMode: localStorage.getItem('devsite:admin-view') || 'grid',
+    viewMode: storageGet('devsite:admin-view') || 'grid',
     searchQuery: '',
     accessFilter: 'all',
     projects: [],
@@ -526,9 +552,9 @@
     filterSel.addEventListener('change', () => { state.accessFilter = filterSel.value; render(); });
 
     const gridBtn = el('button', { class: `btn btn-sm ${state.viewMode === 'grid' ? 'btn-primary' : ''}`, type: 'button' }, '卡片');
-    gridBtn.addEventListener('click', () => { state.viewMode = 'grid'; localStorage.setItem('devsite:admin-view', 'grid'); render(); });
+    gridBtn.addEventListener('click', () => { state.viewMode = 'grid'; storageSet('devsite:admin-view', 'grid'); render(); });
     const listBtn = el('button', { class: `btn btn-sm ${state.viewMode === 'list' ? 'btn-primary' : ''}`, type: 'button' }, '列表');
-    listBtn.addEventListener('click', () => { state.viewMode = 'list'; localStorage.setItem('devsite:admin-view', 'list'); render(); });
+    listBtn.addEventListener('click', () => { state.viewMode = 'list'; storageSet('devsite:admin-view', 'list'); render(); });
 
     const newBtn = el('button', { class: 'btn btn-sm', type: 'button' }, icon('plus'), '新建');
     newBtn.addEventListener('click', showCreateProjectModal);
@@ -547,7 +573,7 @@
       );
     }
 
-    const previewUrl = (p) => p.latest_url || `${location.origin}/s/${encodeURIComponent(p.slug)}/`;
+    const previewUrl = (p) => localOriginPreviewURL(p.latest_url, p.slug);
 
     const body = state.viewMode === 'grid'
       ? el('div', { class: 'grid' },
@@ -658,7 +684,7 @@
     if (!p) {
       return el('main', { class: 'container' }, el('div', { class: 'card empty' }, '正在加载项目详情…'));
     }
-    const pUrl = p.latest_url || `${location.origin}/s/${encodeURIComponent(p.slug)}/`;
+    const pUrl = localOriginPreviewURL(p.latest_url, p.slug);
     const backBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '← 返回列表');
     backBtn.addEventListener('click', () => navigate('projects'));
     const policyBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '访问策略');
@@ -1083,7 +1109,7 @@
 
     const receipt = state.uploadReceipt
       ? (() => {
-          const url = state.uploadReceipt.urls?.latest || state.uploadReceipt.latest_url || `${location.origin}/s/${encodeURIComponent(state.uploadReceipt.project_slug)}/`;
+          const url = localOriginPreviewURL(state.uploadReceipt.urls?.latest || state.uploadReceipt.latest_url, state.uploadReceipt.project_slug);
           const cp = el('button', { class: 'btn btn-sm', type: 'button' }, '复制链接');
           cp.addEventListener('click', () => void copyText(url, '已复制链接'));
           const qr = el('button', { class: 'btn btn-sm', type: 'button' }, '二维码');

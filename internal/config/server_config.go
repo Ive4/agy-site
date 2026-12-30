@@ -36,6 +36,7 @@ type ServerConfig struct {
 	GCGracePeriod     time.Duration
 	CookieSecure      bool
 	CookieSecureSet   bool
+	AllowFrameEmbed   bool
 	MaxFileBytes      int64
 	MaxVersionBytes   int64
 	MaxArchiveBytes   int64
@@ -103,6 +104,13 @@ func LoadServerConfigFromEnv() (*ServerConfig, error) {
 		}
 		cfg.CookieSecure = b
 		cfg.CookieSecureSet = true
+	}
+	if v := strings.TrimSpace(os.Getenv("DEVSITE_ALLOW_FRAME_EMBED")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, domain.WrapError(domain.ErrInvalidRequest, "invalid DEVSITE_ALLOW_FRAME_EMBED", err)
+		}
+		cfg.AllowFrameEmbed = b
 	}
 	if v := strings.TrimSpace(os.Getenv("DEVSITE_LOG_LEVEL")); v != "" {
 		cfg.LogLevel = strings.ToLower(v)

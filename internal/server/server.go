@@ -166,10 +166,12 @@ func (s *Server) Handler() http.Handler {
 }
 
 // ListenAndServe starts the HTTP server on cfg.ListenAddr and shuts down gracefully when ctx is cancelled.
+// When cfg.ListenAddr uses host "localhost", it binds both 127.0.0.1 and [::1] (best-effort) so
+// Windows/browser clients resolving localhost to IPv6 loopback connect reliably.
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	ln, err := net.Listen("tcp", s.cfg.ListenAddr)
+	listeners, err := openListeners(s.cfg.ListenAddr)
 	if err != nil {
-		return fmt.Errorf("listen %s: %w", s.cfg.ListenAddr, err)
+		return err
 	}
 
 	srv := &http.Server{
@@ -179,19 +181,23 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	s.httpServer = srv
 
-	errCh := make(chan error, 1)
-	go func() {
-		s.logger.Info("devsite server listening",
-			slog.String("addr", ln.Addr().String()),
-			slog.String("public_url", s.cfg.PublicURL),
-			slog.String("sandbox_mode", s.cfg.SandboxMode()),
-		)
-		if serveErr := srv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			errCh <- serveErr
-			return
-		}
-		errCh <- nil
-	}()
+	errCh := make(chan error, len(listeners))
+	for _, ln := range listeners {
+		l := ln
+		go func() {
+			s.logger.Info("devsite server listening",
+				slog.String("addr", l.Addr().String()),
+				slog.String("public_url", s.cfg.PublicURL),
+				slog.String("sandbox_mode", s.cfg.SandboxMode()),
+				slog.Bool("allow_frame_embed", s.cfg.AllowFrameEmbed),
+			)
+			if serveErr := srv.Serve(l); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				errCh <- serveErr
+				return
+			}
+			errCh <- nil
+		}()
+	}
 
 	select {
 	case <-ctx.Done():
@@ -200,10 +206,44 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		if err := srv.Shutdown(shutdownCtx); err != nil {
 			return fmt.Errorf("graceful shutdown: %w", err)
 		}
-		return <-errCh
+		var firstErr error
+		for range listeners {
+			if e := <-errCh; e != nil && firstErr == nil {
+				firstErr = e
+			}
+		}
+		return firstErr
 	case err := <-errCh:
 		return err
 	}
+}
+
+func openListeners(listenAddr string) ([]net.Listener, error) {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(listenAddr))
+	if err == nil && strings.EqualFold(host, "localhost") {
+		var listeners []net.Listener
+		ln4, err4 := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", port))
+		if err4 == nil {
+			listeners = append(listeners, ln4)
+		}
+		ln6, err6 := net.Listen("tcp6", net.JoinHostPort("::1", port))
+		if err6 == nil {
+			listeners = append(listeners, ln6)
+		}
+		if len(listeners) > 0 {
+			return listeners, nil
+		}
+		if err4 != nil {
+			return nil, fmt.Errorf("listen %s: %w", listenAddr, err4)
+		}
+		return nil, fmt.Errorf("listen %s: %w", listenAddr, err6)
+	}
+
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", listenAddr, err)
+	}
+	return []net.Listener{ln}, nil
 }
 
 func (s *Server) buildHandler() http.Handler {

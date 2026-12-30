@@ -17,16 +17,20 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/{path...}", s.handleAdminSPA)
 }
 
-func applyAdminSecurityHeaders(w http.ResponseWriter) {
+func applyAdminSecurityHeaders(w http.ResponseWriter, allowFrameEmbed bool) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
-	h.Set("X-Frame-Options", "DENY")
+	csp := "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+	if !allowFrameEmbed {
+		csp += "; frame-ancestors 'none'"
+		h.Set("X-Frame-Options", "DENY")
+	}
+	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 }
 
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
-	applyAdminSecurityHeaders(w)
+	applyAdminSecurityHeaders(w, s.cfg.AllowFrameEmbed)
 	if _, err := s.sessions.VerifyRequest(r); err == nil {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 		return
@@ -35,12 +39,12 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminRedirect(w http.ResponseWriter, r *http.Request) {
-	applyAdminSecurityHeaders(w)
+	applyAdminSecurityHeaders(w, s.cfg.AllowFrameEmbed)
 	http.Redirect(w, r, "/admin/", http.StatusFound)
 }
 
 func (s *Server) handleAdminSPA(w http.ResponseWriter, r *http.Request) {
-	applyAdminSecurityHeaders(w)
+	applyAdminSecurityHeaders(w, s.cfg.AllowFrameEmbed)
 
 	reqPath := strings.TrimPrefix(r.PathValue("path"), "/")
 	if reqPath != "" && reqPath != "index.html" && path.Ext(reqPath) != "" {

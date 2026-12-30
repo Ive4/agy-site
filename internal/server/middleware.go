@@ -130,7 +130,7 @@ func (s *Server) rawTraversalGuardMiddleware(next http.Handler) http.Handler {
 			strings.HasPrefix(r.URL.RawPath, "/raw/") ||
 			strings.HasPrefix(r.RequestURI, "/raw/")
 		if rawCheck && viewer.HasRawPathTraversal(r) {
-			viewer.ApplyRawSecurityHeaders(w, viewer.SandboxHeaderConfig{PublicOrigin: s.cfg.PublicURL})
+			viewer.ApplyRawSecurityHeaders(w, viewer.SandboxHeaderConfig{PublicOrigin: s.cfg.PublicURL, AllowFrameEmbed: s.cfg.AllowFrameEmbed})
 			http.Error(w, "invalid path", http.StatusBadRequest)
 			return
 		}

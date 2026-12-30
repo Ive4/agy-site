@@ -150,8 +150,9 @@ func (v *Viewer) ServeSubdomain(w http.ResponseWriter, r *http.Request) bool {
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{
-			SubdomainMode: true,
-			PublicOrigin:  v.cfg.PublicURL,
+			SubdomainMode:   true,
+			PublicOrigin:    v.cfg.PublicURL,
+			AllowFrameEmbed: v.cfg.AllowFrameEmbed,
 		})
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return true
@@ -159,8 +160,9 @@ func (v *Viewer) ServeSubdomain(w http.ResponseWriter, r *http.Request) bool {
 
 	if HasRawPathTraversal(r) {
 		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{
-			SubdomainMode: true,
-			PublicOrigin:  v.cfg.PublicURL,
+			SubdomainMode:   true,
+			PublicOrigin:    v.cfg.PublicURL,
+			AllowFrameEmbed: v.cfg.AllowFrameEmbed,
 		})
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return true
@@ -170,8 +172,9 @@ func (v *Viewer) ServeSubdomain(w http.ResponseWriter, r *http.Request) bool {
 	reqPath := r.URL.Path
 	if strings.HasPrefix(reqPath, "/admin/") || reqPath == "/admin" || strings.HasPrefix(reqPath, "/api/") {
 		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{
-			SubdomainMode: true,
-			PublicOrigin:  v.cfg.PublicURL,
+			SubdomainMode:   true,
+			PublicOrigin:    v.cfg.PublicURL,
+			AllowFrameEmbed: v.cfg.AllowFrameEmbed,
 		})
 		http.Error(w, "not found", http.StatusNotFound)
 		return true
@@ -181,8 +184,9 @@ func (v *Viewer) ServeSubdomain(w http.ResponseWriter, r *http.Request) bool {
 	outcome, err := v.EvaluateProjectAccess(r.Context(), r, slug, verNum, shareToken)
 	if err != nil {
 		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{
-			SubdomainMode: true,
-			PublicOrigin:  v.cfg.PublicURL,
+			SubdomainMode:   true,
+			PublicOrigin:    v.cfg.PublicURL,
+			AllowFrameEmbed: v.cfg.AllowFrameEmbed,
 		})
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return true
@@ -255,7 +259,7 @@ func (v *Viewer) handleShareShell(w http.ResponseWriter, r *http.Request) {
 
 func (v *Viewer) handleRaw(w http.ResponseWriter, r *http.Request) {
 	if HasRawPathTraversal(r) {
-		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL})
+		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL, AllowFrameEmbed: v.cfg.AllowFrameEmbed})
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
@@ -263,7 +267,7 @@ func (v *Viewer) handleRaw(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	verNum, err := strconv.Atoi(r.PathValue("version"))
 	if err != nil || verNum <= 0 {
-		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL})
+		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL, AllowFrameEmbed: v.cfg.AllowFrameEmbed})
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -271,7 +275,7 @@ func (v *Viewer) handleRaw(w http.ResponseWriter, r *http.Request) {
 	shareToken := strings.TrimSpace(r.URL.Query().Get("share_token"))
 	outcome, err := v.EvaluateProjectAccess(r.Context(), r, slug, verNum, shareToken)
 	if err != nil {
-		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL})
+		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{PublicOrigin: v.cfg.PublicURL, AllowFrameEmbed: v.cfg.AllowFrameEmbed})
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -356,7 +360,7 @@ func (v *Viewer) renderShellOutcome(w http.ResponseWriter, r *http.Request, outc
 }
 
 func (v *Viewer) renderShell(w http.ResponseWriter, statusCode int, cfg BootstrapConfig) {
-	ApplyShellSecurityHeaders(w)
+	ApplyShellSecurityHeaders(w, v.cfg.AllowFrameEmbed)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	injected := injectViewerBootstrap(v.viewerHTML, cfg)
