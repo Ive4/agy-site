@@ -1,0 +1,276 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/devsite/devsite/internal/auth"
+	"github.com/devsite/devsite/internal/config"
+	"github.com/devsite/devsite/internal/domain"
+	"github.com/devsite/devsite/internal/pkg/redact"
+	"github.com/devsite/devsite/internal/storage"
+	"github.com/devsite/devsite/internal/store"
+	"github.com/devsite/devsite/internal/viewer"
+	"github.com/devsite/devsite/web"
+)
+
+// Server hosts DevSite's remote HTTP API (/api/v1/), Admin UI (/admin/),
+// Visitor Preview Shell (/s/, /l/), and sandboxed prototype delivery (/raw/ and preview subdomains).
+// It strictly NEVER imports internal/locald and NEVER injects scripts into prototype HTML.
+type Server struct {
+	cfg               config.ServerConfig
+	store             store.Store
+	blobs             storage.BlobStorage
+	logger            *slog.Logger
+	sessions          *auth.SessionManager
+	access            *auth.AccessSigner
+	viewer            *viewer.Viewer
+	adminFS           fs.FS
+	adminHTML         []byte
+	adminPasswordHash string
+
+	loginLimiter   *rateLimiter
+	verifyLimiter  *rateLimiter
+	commentLimiter *rateLimiter
+
+	startedAt  time.Time
+	nowFunc    func() time.Time
+	handler    http.Handler
+	httpServer *http.Server
+}
+
+// New constructs and wires a ready-to-serve DevSite remote HTTP Server.
+func New(cfg config.ServerConfig, st store.Store, bs storage.BlobStorage, logger *slog.Logger) (*Server, error) {
+	if st == nil {
+		return nil, domain.NewError(domain.ErrInvalidRequest, "server requires non-nil store")
+	}
+	if bs == nil {
+		return nil, domain.NewError(domain.ErrInvalidRequest, "server requires non-nil blob storage")
+	}
+
+	applyConfigDefaults(&cfg)
+	cfg.Finalize()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger = slog.New(redact.NewHandler(logger.Handler()))
+
+	secret := []byte(strings.TrimSpace(cfg.SessionSecret))
+	if len(secret) == 0 {
+		secret = make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, fmt.Errorf("generate session secret: %w", err)
+		}
+	}
+
+	adminHash := strings.TrimSpace(cfg.AdminPasswordHash)
+	if adminHash == "" && cfg.AdminPassword != "" {
+		h, err := auth.HashPassword(cfg.AdminPassword)
+		if err != nil {
+			return nil, fmt.Errorf("hash admin password: %w", err)
+		}
+		adminHash = h
+	}
+
+	sessions := auth.NewSessionManager(secret)
+	access := auth.NewAccessSigner(secret)
+
+	vw, err := viewer.New(cfg, st, bs, access, sessions)
+	if err != nil {
+		return nil, fmt.Errorf("initialize viewer: %w", err)
+	}
+
+	adminFS, err := web.AdminDistFS()
+	if err != nil {
+		return nil, fmt.Errorf("load embedded admin dist fs: %w", err)
+	}
+	rawAdminHTML, err := fs.ReadFile(adminFS, "index.html")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded admin index.html: %w", err)
+	}
+	adminHTML := injectAdminModeMeta(rawAdminHTML, "server")
+
+	s := &Server{
+		cfg:               cfg,
+		store:             st,
+		blobs:             bs,
+		logger:            logger,
+		sessions:          sessions,
+		access:            access,
+		viewer:            vw,
+		adminFS:           adminFS,
+		adminHTML:         adminHTML,
+		adminPasswordHash: adminHash,
+		loginLimiter:      newRateLimiter(10, time.Minute),
+		verifyLimiter:     newRateLimiter(10, time.Minute),
+		commentLimiter:    newRateLimiter(30, time.Minute),
+		startedAt:         time.Now().UTC(),
+		nowFunc:           func() time.Time { return time.Now().UTC() },
+	}
+
+	s.handler = s.buildHandler()
+	return s, nil
+}
+
+func applyConfigDefaults(cfg *config.ServerConfig) {
+	if strings.TrimSpace(cfg.ListenAddr) == "" {
+		cfg.ListenAddr = config.DefaultServerListenAddr
+	}
+	if strings.TrimSpace(cfg.DataDir) == "" {
+		cfg.DataDir = config.DefaultServerDataDir
+	}
+	if strings.TrimSpace(cfg.PublicURL) == "" {
+		cfg.PublicURL = config.DefaultServerPublicURL
+	}
+	if cfg.GCGracePeriod == 0 {
+		cfg.GCGracePeriod = config.DefaultGCGracePeriod
+	}
+	if cfg.MaxFileBytes == 0 {
+		cfg.MaxFileBytes = config.DefaultMaxFileBytes
+	}
+	if cfg.MaxVersionBytes == 0 {
+		cfg.MaxVersionBytes = config.DefaultMaxVersionBytes
+	}
+	if cfg.MaxArchiveBytes == 0 {
+		cfg.MaxArchiveBytes = config.DefaultMaxArchiveBytes
+	}
+	if cfg.MaxFiles == 0 {
+		cfg.MaxFiles = config.DefaultMaxFiles
+	}
+	if cfg.UploadSessionTTL == 0 {
+		cfg.UploadSessionTTL = config.DefaultUploadSessionTTL
+	}
+	if cfg.SessionTTL == 0 {
+		cfg.SessionTTL = config.DefaultSessionTTL
+	}
+	if cfg.AccessTokenTTL == 0 {
+		cfg.AccessTokenTTL = config.DefaultAccessTokenTTL
+	}
+}
+
+// Handler returns the root http.Handler suitable for http.Server or httptest.NewServer.
+func (s *Server) Handler() http.Handler {
+	return s.handler
+}
+
+// ListenAndServe starts the HTTP server on cfg.ListenAddr and shuts down gracefully when ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	ln, err := net.Listen("tcp", s.cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", s.cfg.ListenAddr, err)
+	}
+
+	srv := &http.Server{
+		Handler:           s.handler,
+		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	s.httpServer = srv
+
+	errCh := make(chan error, 1)
+	go func() {
+		s.logger.Info("devsite server listening",
+			slog.String("addr", ln.Addr().String()),
+			slog.String("public_url", s.cfg.PublicURL),
+			slog.String("sandbox_mode", s.cfg.SandboxMode()),
+		)
+		if serveErr := srv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			errCh <- serveErr
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("graceful shutdown: %w", err)
+		}
+		return <-errCh
+	case err := <-errCh:
+		return err
+	}
+}
+
+func (s *Server) buildHandler() http.Handler {
+	mux := http.NewServeMux()
+
+	// Auth & API Tokens
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("GET /api/v1/auth/session", s.handleAuthSession)
+	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthSession)
+
+	mux.Handle("GET /api/v1/tokens", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleListTokens)))
+	mux.Handle("POST /api/v1/tokens", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleCreateToken)))
+	mux.Handle("DELETE /api/v1/tokens/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleRevokeToken)))
+
+	// Projects CRUD
+	mux.Handle("GET /api/v1/projects", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleListProjects)))
+	mux.Handle("POST /api/v1/projects", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleCreateProject)))
+	mux.Handle("GET /api/v1/projects/{ref}", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleGetProject)))
+	mux.Handle("PATCH /api/v1/projects/{ref}", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleUpdateProject)))
+	mux.Handle("DELETE /api/v1/projects/{ref}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteProject)))
+
+	// Two-phase CAS Publish & Single-file ZIP Archive Publish
+	mux.Handle("POST /api/v1/publish/plan", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handlePublishPlan)))
+	mux.Handle("PUT /api/v1/blobs/{sha256}", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleUploadBlob)))
+	mux.Handle("POST /api/v1/publish/commit", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handlePublishCommit)))
+	mux.Handle("POST /api/v1/publish/archive", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handlePublishArchive)))
+
+	// Versions & Read-only Blob inspection
+	mux.Handle("GET /api/v1/projects/{ref}/versions", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleListVersions)))
+	mux.Handle("GET /api/v1/projects/{ref}/versions/{num}", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleGetVersion)))
+	mux.Handle("GET /api/v1/projects/{ref}/versions/{num}/files", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleListVersionFiles)))
+	mux.Handle("POST /api/v1/projects/{ref}/versions/{num}/rollback", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleRollbackVersion)))
+	mux.Handle("DELETE /api/v1/projects/{ref}/versions/{num}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteVersion)))
+	mux.Handle("GET /api/v1/blobs/{sha256}", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleGetBlob)))
+	mux.Handle("HEAD /api/v1/blobs/{sha256}", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleGetBlob)))
+
+	// Share Links & Public Password Verification
+	mux.Handle("GET /api/v1/projects/{ref}/shares", s.requireAuth(domain.ScopeRead)(http.HandlerFunc(s.handleListShares)))
+	mux.Handle("POST /api/v1/projects/{ref}/shares", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleCreateShare)))
+	mux.Handle("DELETE /api/v1/projects/{ref}/shares/{id}", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleRevokeShare)))
+	mux.HandleFunc("POST /api/v1/public/verify", s.handlePublicVerify)
+
+	// Comments (supports Viewer access or Admin/API Token)
+	mux.HandleFunc("GET /api/v1/projects/{ref}/comments", s.handleListComments)
+	mux.HandleFunc("POST /api/v1/projects/{ref}/comments", s.handleCreateComment)
+	mux.Handle("PATCH /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeComment, domain.ScopePublish)(http.HandlerFunc(s.handleUpdateComment)))
+	mux.Handle("DELETE /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteComment)))
+
+	// System Health, GC & Audit Logs
+	mux.HandleFunc("GET /api/v1/healthz", s.handleHealthz)
+	mux.Handle("POST /api/v1/admin/gc", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleAdminGC)))
+	mux.Handle("GET /api/v1/admin/audit-logs", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleAdminAuditLogs)))
+
+	// Visitor Preview Shell (/s/, /l/), Sandboxed Raw Assets (/raw/), and /api/v1/public/meta
+	s.viewer.RegisterRoutes(mux)
+
+	// Admin UI (/ and /admin/*)
+	s.registerAdminRoutes(mux)
+
+	// Middleware stack (outermost first):
+	// Recover -> RequestID -> Logging -> RawTraversalGuard -> SubdomainDispatch -> ServeMux
+	var h http.Handler = mux
+	h = s.subdomainMiddleware(h)
+	h = s.rawTraversalGuardMiddleware(h)
+	h = s.loggingMiddleware(h)
+	h = s.requestIDMiddleware(h)
+	h = s.recoverMiddleware(h)
+	return h
+}

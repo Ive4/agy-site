@@ -1,0 +1,27 @@
+{
+  "devsite-context": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": ".\\bin\\devsite.exe hook session-start",
+        "timeout": 5
+      }
+    ]
+  },
+  "devsite-publish-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": ".*devsite_publish.*|.*devsite_delete.*|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".\\bin\\devsite.exe hook pre-publish-guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

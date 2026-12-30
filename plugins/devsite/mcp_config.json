@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "devsite": {
+      "command": "./bin/devsite.exe",
+      "args": [
+        "mcp",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "DEVSITE_LOG_LEVEL": "info"
+      }
+    }
+  }
+}
