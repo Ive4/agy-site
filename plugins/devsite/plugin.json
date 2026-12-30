@@ -1,0 +1,22 @@
+{
+  "name": "devsite",
+  "displayName": "DevSite Prototype Publisher",
+  "version": "1.0.0",
+  "description": "一键将本地产品原型发布到 DevSite 远端站点，支持版本历史管理、访问控制、侧边栏即时预览与批注同步。",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "DevSite Team",
+    "url": "https://github.com/devsite/devsite"
+  },
+  "homepage": "https://github.com/devsite/devsite",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devsite/devsite.git"
+  },
+  "suggestedPrompts": [
+    "检查当前目录原型并一键发布到 DevSite，生成可分享链接",
+    "打开 DevSite 面板查看已发布原型的版本历史与访问策略",
+    "将当前原型的访问权限修改为口令保护并设置 7 天有效期"
+  ],
+  "disabled": false
+}

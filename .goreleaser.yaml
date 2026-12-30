@@ -1,0 +1,58 @@
+version: 2
+
+project_name: devsite
+
+before:
+  hooks:
+    - go mod tidy
+    - node web/build.mjs
+    - npm --prefix web/mcp-app ci
+    - npm --prefix web/mcp-app run build
+
+builds:
+  - id: devsite
+    main: ./cmd/devsite
+    binary: devsite
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/devsite/devsite/internal/version.Version={{.Version}}
+      - -X github.com/devsite/devsite/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/devsite/devsite/internal/version.Date={{.Date}}
+
+archives:
+  - id: cli
+    ids:
+      - devsite
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "devsite_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"

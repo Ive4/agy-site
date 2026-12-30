@@ -1,0 +1,1956 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M3 7l9 5 9-5M12 12v10'/%3E%3C/svg%3E" />
+  <title>DevSite 工作台</title>
+  <script>
+    (function(){try{var t=localStorage.getItem('devsite:theme')||'system';document.documentElement.dataset.theme=t;}catch(e){}})();
+  </script>
+  <style>:root{--ds-font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;--ds-font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--ds-radius-xs:4px;--ds-radius-sm:6px;--ds-radius-md:10px;--ds-radius-lg:14px;--ds-radius-pill:9999px}:root,:root[data-theme="light"]{color-scheme:light;--ds-bg:#f6f7f9;--ds-surface:#ffffff;--ds-surface-hover:#f2f4f7;--ds-subtle:#f8fafc;--ds-backdrop:rgba(15,23,42,0.42);--ds-border:#e2e6ec;--ds-border-strong:#cbd2dc;--ds-text:#0f172a;--ds-text-secondary:#475569;--ds-text-muted:#64748b;--ds-accent:#2563eb;--ds-accent-hover:#1d4ed8;--ds-accent-soft:#eff6ff;--ds-success:#15803d;--ds-success-soft:#f0fdf4;--ds-warning:#b45309;--ds-warning-soft:#fffbeb;--ds-danger:#b91c1c;--ds-danger-soft:#fef2f2;--ds-shadow-sm:0 1px 2px rgba(15,23,42,0.05);--ds-shadow-md:0 10px 28px rgba(15,23,42,0.12)}:root[data-theme="dark"]{color-scheme:dark;--ds-bg:#0c0e12;--ds-surface:#161a22;--ds-surface-hover:#1e2430;--ds-subtle:#11151c;--ds-backdrop:rgba(0,0,0,0.62);--ds-border:#252c38;--ds-border-strong:#374152;--ds-text:#f1f5f9;--ds-text-secondary:#cbd5e1;--ds-text-muted:#94a3b8;--ds-accent:#3b82f6;--ds-accent-hover:#60a5fa;--ds-accent-soft:rgba(59,130,246,0.16);--ds-success:#4ade80;--ds-success-soft:rgba(74,222,128,0.12);--ds-warning:#fbbf24;--ds-warning-soft:rgba(251,191,36,0.12);--ds-danger:#f87171;--ds-danger-soft:rgba(248,113,113,0.12);--ds-shadow-sm:0 1px 2px rgba(0,0,0,0.3);--ds-shadow-md:0 12px 32px rgba(0,0,0,0.5)}@media (prefers-color-scheme:dark){:root[data-theme="system"]{color-scheme:dark;--ds-bg:#0c0e12;--ds-surface:#161a22;--ds-surface-hover:#1e2430;--ds-subtle:#11151c;--ds-backdrop:rgba(0,0,0,0.62);--ds-border:#252c38;--ds-border-strong:#374152;--ds-text:#f1f5f9;--ds-text-secondary:#cbd5e1;--ds-text-muted:#94a3b8;--ds-accent:#3b82f6;--ds-accent-hover:#60a5fa;--ds-accent-soft:rgba(59,130,246,0.16);--ds-success:#4ade80;--ds-success-soft:rgba(74,222,128,0.12);--ds-warning:#fbbf24;--ds-warning-soft:rgba(251,191,36,0.12);--ds-danger:#f87171;--ds-danger-soft:rgba(248,113,113,0.12);--ds-shadow-sm:0 1px 2px rgba(0,0,0,0.3);--ds-shadow-md:0 12px 32px rgba(0,0,0,0.5)}}*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;min-height:100%;background:var(--ds-bg);color:var(--ds-text);font-family:var(--ds-font-sans);font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}.topbar{position:sticky;top:0;z-index:30;height:54px;background:var(--ds-surface);border-bottom:1px solid var(--ds-border);padding:0 20px;display:flex;align-items:center;gap:14px}.brand{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--ds-text);text-decoration:none;cursor:pointer;white-space:nowrap}.brand svg{width:20px;height:20px;color:var(--ds-accent)}.nav{display:flex;align-items:center;gap:4px;overflow-x:auto}.nav-btn{border:0;background:transparent;color:var(--ds-text-secondary);font:inherit;font-size:13px;font-weight:500;padding:6px 11px;border-radius:var(--ds-radius-sm);cursor:pointer;white-space:nowrap}.nav-btn:hover{background:var(--ds-surface-hover);color:var(--ds-text)}.nav-btn.active{background:var(--ds-accent-soft);color:var(--ds-accent)}.spacer{flex:1 1 auto}.container{max-width:1120px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:16px}.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.page-title{margin:0;font-size:20px;font-weight:700;letter-spacing:-0.02em}.toolbar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.card{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);padding:16px;box-shadow:var(--ds-shadow-sm);display:flex;flex-direction:column;gap:10px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}.project-card{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--ds-shadow-sm);transition:border-color 120ms,transform 120ms}.project-card:hover{border-color:var(--ds-border-strong)}.project-cover{height:44px;border-radius:var(--ds-radius-sm);background:var(--ds-accent-soft);color:var(--ds-accent);display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-weight:700;font-size:16px}.project-title{font-size:15px;font-weight:650;cursor:pointer;color:var(--ds-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-title:hover{color:var(--ds-accent)}.mono{font-family:var(--ds-font-mono);font-size:12px}.muted{color:var(--ds-text-muted);font-size:12.5px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.col{display:flex;flex-direction:column;gap:10px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 12px;border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border);background:var(--ds-surface);color:var(--ds-text);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;text-decoration:none;white-space:nowrap}.btn:hover:not(:disabled){background:var(--ds-surface-hover);border-color:var(--ds-border-strong)}.btn:disabled{opacity:0.55;cursor:not-allowed}.btn-primary{background:var(--ds-accent);border-color:var(--ds-accent);color:#fff}.btn-primary:hover:not(:disabled){background:var(--ds-accent-hover);border-color:var(--ds-accent-hover)}.btn-danger{color:var(--ds-danger);border-color:var(--ds-danger);background:transparent}.btn-danger:hover:not(:disabled){background:var(--ds-danger-soft)}.btn-sm{padding:4px 9px;font-size:12px}.btn svg{width:15px;height:15px}.input,.select,.textarea{padding:7px 10px;border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border);background:var(--ds-surface);color:var(--ds-text);font:inherit;font-size:13px}.input:focus,.select:focus,.textarea:focus{outline:none;border-color:var(--ds-accent)}.textarea{min-height:70px;resize:vertical}.field{display:flex;flex-direction:column;gap:4px}.field label{font-size:12px;font-weight:600;color:var(--ds-text-secondary)}.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--ds-radius-pill);font-size:11px;font-weight:600;background:var(--ds-surface-hover);color:var(--ds-text-secondary);white-space:nowrap}.badge.ok{background:var(--ds-success-soft);color:var(--ds-success)}.badge.warn{background:var(--ds-warning-soft);color:var(--ds-warning)}.badge.danger{background:var(--ds-danger-soft);color:var(--ds-danger)}.badge.accent{background:var(--ds-accent-soft);color:var(--ds-accent)}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}.tabs{display:flex;gap:4px;border-bottom:1px solid var(--ds-border);overflow-x:auto}.tab-btn{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ds-text-secondary);font:inherit;font-size:13px;font-weight:500;padding:9px 12px;cursor:pointer;white-space:nowrap}.tab-btn:hover{color:var(--ds-text)}.tab-btn.active{color:var(--ds-accent);border-bottom-color:var(--ds-accent)}.table-wrap{width:100%;overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--ds-border);vertical-align:middle}th{color:var(--ds-text-muted);font-weight:600;font-size:11.5px;background:var(--ds-subtle);white-space:nowrap}tr:last-child td{border-bottom:0}.dropzone{border:2px dashed var(--ds-border-strong);border-radius:var(--ds-radius-lg);padding:36px 20px;text-align:center;background:var(--ds-subtle);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;transition:border-color 120ms,background 120ms}.dropzone:hover,.dropzone.drag{border-color:var(--ds-accent);background:var(--ds-accent-soft)}.progress-track{width:100%;height:8px;border-radius:999px;background:var(--ds-surface-hover);overflow:hidden}.progress-fill{height:100%;background:var(--ds-accent);transition:width 150ms}.files-split{display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.4fr);gap:12px}@media (max-width:820px){.files-split{grid-template-columns:1fr}}.code-view{margin:0;padding:12px;border-radius:var(--ds-radius-sm);background:var(--ds-subtle);border:1px solid var(--ds-border);font-family:var(--ds-font-mono);font-size:12px;line-height:1.5;max-height:460px;overflow:auto;white-space:pre-wrap;word-break:break-all}.terminal{padding:12px;border-radius:var(--ds-radius-sm);background:#0d1117;color:#e6edf3;font-family:var(--ds-font-mono);font-size:12px;line-height:1.55;max-height:280px;overflow-y:auto;white-space:pre-wrap}.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}.login-card{width:100%;max-width:380px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius-lg);padding:28px 24px;box-shadow:var(--ds-shadow-md);display:flex;flex-direction:column;gap:14px}.modal-backdrop{position:fixed;inset:0;z-index:60;background:var(--ds-backdrop);display:flex;align-items:center;justify-content:center;padding:16px}.modal{width:100%;max-width:440px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius-lg);box-shadow:var(--ds-shadow-md);padding:20px;display:flex;flex-direction:column;gap:12px}.banner{padding:9px 12px;border-radius:var(--ds-radius-sm);font-size:12.5px;background:var(--ds-warning-soft);color:var(--ds-warning)}.banner.error{background:var(--ds-danger-soft);color:var(--ds-danger)}.banner.ok{background:var(--ds-success-soft);color:var(--ds-success)}.token-box{padding:10px;border-radius:var(--ds-radius-sm);border:1px solid var(--ds-warning);background:var(--ds-warning-soft);font-family:var(--ds-font-mono);font-size:12px;word-break:break-all;user-select:all}.empty{text-align:center;padding:36px 16px;color:var(--ds-text-muted)}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:90;padding:8px 14px;border-radius:var(--ds-radius-pill);background:var(--ds-text);color:var(--ds-surface);font-size:12.5px;font-weight:500;box-shadow:var(--ds-shadow-md);pointer-events:none}:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}@media (max-width:640px){.container{padding:12px}.topbar{padding:0 12px;gap:8px}.hide-sm{display:none !important}}</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>/* Pure JS Offline QR Code SVG Encoder (ISO/IEC 18004, Byte Mode, EC Level L/M, Versions 1-10)
+ * Zero external dependencies. Returns an inline <svg> DOM element or SVG markup string.
+ */
+(function (root) {
+  'use strict';
+
+  // GF(256) tables with primitive polynomial 0x11d
+  const EXP = new Uint8Array(512);
+  const LOG = new Uint8Array(256);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    EXP[i] = x;
+    LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+  function gfMul(a, b) {
+    return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+  }
+
+  function rsGenerator(degree) {
+    let poly = [1];
+    for (let i = 0; i < degree; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const factor = EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], factor);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsEncode(data, ecLen) {
+    const gen = rsGenerator(ecLen);
+    const res = new Uint8Array(data.length + ecLen);
+    res.set(data);
+    for (let i = 0; i < data.length; i++) {
+      const coef = res[i];
+      if (coef !== 0) {
+        for (let j = 1; j < gen.length; j++) {
+          res[i + j] ^= gfMul(gen[j], coef);
+        }
+      }
+    }
+    return res.slice(data.length);
+  }
+
+  // [version]: { totalCodewords, ecPerBlock, blocks: [count, dataPerBlock, ...] }
+  // EC Level L (format bits: 01)
+  const VER_L = [
+    null,
+    { total: 26, ec: 7, g: [[1, 19]] },
+    { total: 44, ec: 10, g: [[1, 34]] },
+    { total: 70, ec: 15, g: [[1, 55]] },
+    { total: 100, ec: 20, g: [[1, 80]] },
+    { total: 134, ec: 26, g: [[1, 108]] },
+    { total: 172, ec: 18, g: [[2, 68]] },
+    { total: 196, ec: 20, g: [[2, 78]] },
+    { total: 242, ec: 24, g: [[2, 97]] },
+    { total: 292, ec: 30, g: [[2, 116]] },
+    { total: 346, ec: 18, g: [[2, 68], [2, 69]] },
+  ];
+
+  // EC Level M (format bits: 00)
+  const VER_M = [
+    null,
+    { total: 26, ec: 10, g: [[1, 16]] },
+    { total: 44, ec: 16, g: [[1, 28]] },
+    { total: 70, ec: 26, g: [[1, 44]] },
+    { total: 100, ec: 18, g: [[2, 32]] },
+    { total: 134, ec: 24, g: [[2, 43]] },
+    { total: 172, ec: 16, g: [[4, 27]] },
+    { total: 196, ec: 18, g: [[4, 31]] },
+    { total: 242, ec: 22, g: [[2, 38], [2, 39]] },
+    { total: 292, ec: 22, g: [[3, 36], [2, 37]] },
+    { total: 346, ec: 26, g: [[4, 43], [1, 44]] },
+  ];
+
+  const ALIGN_POS = [
+    null,
+    [],
+    [6, 18],
+    [6, 22],
+    [6, 26],
+    [6, 30],
+    [6, 34],
+    [6, 22, 38],
+    [6, 24, 42],
+    [6, 26, 46],
+    [6, 28, 50],
+  ];
+
+  // BCH(15,5) format info (already masked with 0x5412)
+  function formatBits(ecLevelBits, mask) {
+    const data = (ecLevelBits << 3) | mask;
+    let rem = data << 10;
+    const poly = 0x537;
+    for (let i = 14; i >= 10; i--) {
+      if ((rem >> i) & 1) rem ^= poly << (i - 10);
+    }
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  // BCH(18,6) version info (for versions >= 7)
+  function versionBits(ver) {
+    let rem = ver << 12;
+    const poly = 0x1f25;
+    for (let i = 17; i >= 12; i--) {
+      if ((rem >> i) & 1) rem ^= poly << (i - 12);
+    }
+    return (ver << 12) | rem;
+  }
+
+  function dataCapacity(spec) {
+    let cap = 0;
+    for (const [count, dc] of spec.g) cap += count * dc;
+    return cap;
+  }
+
+  function encodeUTF8(str) {
+    return new TextEncoder().encode(str);
+  }
+
+  function chooseVersion(byteLen) {
+    for (let v = 1; v <= 10; v++) {
+      const cap = dataCapacity(VER_M[v]);
+      const headerBytes = v < 10 ? 2 : 3; // 4-bit mode + 8/16-bit len (+ 4-bit term rounded)
+      if (byteLen + headerBytes <= cap) return { ver: v, ec: 'M', ecBits: 0, spec: VER_M[v] };
+    }
+    for (let v = 1; v <= 10; v++) {
+      const cap = dataCapacity(VER_L[v]);
+      const headerBytes = v < 10 ? 2 : 3;
+      if (byteLen + headerBytes <= cap) return { ver: v, ec: 'L', ecBits: 1, spec: VER_L[v] };
+    }
+    throw new Error('Text too long for QR version 10');
+  }
+
+  function buildCodewords(bytes, ver, spec) {
+    const cap = dataCapacity(spec);
+    const bits = [];
+    const pushBits = (val, len) => {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+    };
+    pushBits(0b0100, 4); // Byte mode
+    pushBits(bytes.length, ver < 10 ? 8 : 16);
+    for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+    const maxBits = cap * 8;
+    const term = Math.min(4, maxBits - bits.length);
+    pushBits(0, term);
+    while (bits.length % 8 !== 0) bits.push(0);
+    const data = new Uint8Array(cap);
+    for (let i = 0; i < bits.length / 8; i++) {
+      let b = 0;
+      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+      data[i] = b;
+    }
+    const pads = [0xec, 0x11];
+    for (let i = bits.length / 8, p = 0; i < cap; i++, p ^= 1) data[i] = pads[p];
+
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let offset = 0;
+    for (const [count, dc] of spec.g) {
+      for (let c = 0; c < count; c++) {
+        const blk = data.slice(offset, offset + dc);
+        offset += dc;
+        dataBlocks.push(blk);
+        ecBlocks.push(rsEncode(blk, spec.ec));
+      }
+    }
+    const out = [];
+    const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
+    for (let i = 0; i < maxDataLen; i++) {
+      for (const b of dataBlocks) if (i < b.length) out.push(b[i]);
+    }
+    for (let i = 0; i < spec.ec; i++) {
+      for (const b of ecBlocks) out.push(b[i]);
+    }
+    return new Uint8Array(out);
+  }
+
+  function createMatrix(ver) {
+    const size = ver * 4 + 17;
+    const grid = Array.from({ length: size }, () => new Uint8Array(size));
+    const fixed = Array.from({ length: size }, () => new Uint8Array(size));
+    const setFixed = (r, c, v) => {
+      if (r >= 0 && r < size && c >= 0 && c < size) {
+        grid[r][c] = v ? 1 : 0;
+        fixed[r][c] = 1;
+      }
+    };
+
+    const drawFinder = (tr, tc) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const border = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+          const inner = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+          setFixed(tr + dr, tc + dc, inOuter && (border || inner));
+        }
+      }
+    };
+
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    // Timing patterns
+    for (let i = 8; i < size - 8; i++) {
+      setFixed(6, i, i % 2 === 0);
+      setFixed(i, 6, i % 2 === 0);
+    }
+
+    // Alignment patterns
+    const pos = ALIGN_POS[ver];
+    for (let i = 0; i < pos.length; i++) {
+      for (let j = 0; j < pos.length; j++) {
+        const r = pos[i];
+        const c = pos[j];
+        if (fixed[r][c]) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+            setFixed(r + dr, c + dc, dark);
+          }
+        }
+      }
+    }
+
+    // Dark module
+    setFixed(size - 8, 8, 1);
+
+    // Reserve format info cells
+    for (let i = 0; i < 9; i++) {
+      if (!fixed[8][i]) setFixed(8, i, 0);
+      if (!fixed[i][8]) setFixed(i, 8, 0);
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!fixed[8][size - 1 - i]) setFixed(8, size - 1 - i, 0);
+      if (!fixed[size - 1 - i][8]) setFixed(size - 1 - i, 8, 0);
+    }
+
+    // Version info (>= 7)
+    if (ver >= 7) {
+      const vb = versionBits(ver);
+      for (let i = 0; i < 18; i++) {
+        const bit = (vb >> i) & 1;
+        const r = Math.floor(i / 3);
+        const c = size - 11 + (i % 3);
+        setFixed(r, c, bit);
+        setFixed(c, r, bit);
+      }
+    }
+
+    return { size, grid, fixed };
+  }
+
+  function placeData(matrix, codewords) {
+    const { size, grid, fixed } = matrix;
+    let bitIdx = 0;
+    const totalBits = codewords.length * 8;
+    let up = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const row = up ? size - 1 - step : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (!fixed[row][c]) {
+            let bit = 0;
+            if (bitIdx < totalBits) {
+              bit = (codewords[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+              bitIdx++;
+            }
+            grid[row][c] = bit;
+          }
+        }
+      }
+      up = !up;
+    }
+  }
+
+  function maskBit(mask, r, c) {
+    switch (mask) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+      case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+      case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      default: return false;
+    }
+  }
+
+  function applyMaskAndFormat(base, ecBits, mask) {
+    const size = base.size;
+    const grid = base.grid.map((row) => new Uint8Array(row));
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (!base.fixed[r][c] && maskBit(mask, r, c)) {
+          grid[r][c] ^= 1;
+        }
+      }
+    }
+    const fmt = formatBits(ecBits, mask);
+    for (let i = 0; i < 15; i++) {
+      const bit = (fmt >> i) & 1;
+      // Vertical top-left / bottom-left
+      if (i < 6) grid[i][8] = bit;
+      else if (i < 8) grid[i + 1][8] = bit;
+      else grid[size - 15 + i][8] = bit;
+      // Horizontal bottom-left / top-right
+      if (i < 8) grid[8][size - 1 - i] = bit;
+      else if (i < 9) grid[8][15 - i - 1 + 1] = bit;
+      else grid[8][15 - i - 1] = bit;
+    }
+    grid[8][7] = (fmt >> 8) & 1;
+    return grid;
+  }
+
+  function penaltyScore(grid) {
+    const n = grid.length;
+    let score = 0;
+    // N1: consecutive same-color modules
+    for (let r = 0; r < n; r++) {
+      let run = 1;
+      for (let c = 1; c < n; c++) {
+        if (grid[r][c] === grid[r][c - 1]) {
+          run++;
+        } else {
+          if (run >= 5) score += 3 + (run - 5);
+          run = 1;
+        }
+      }
+      if (run >= 5) score += 3 + (run - 5);
+    }
+    for (let c = 0; c < n; c++) {
+      let run = 1;
+      for (let r = 1; r < n; r++) {
+        if (grid[r][c] === grid[r - 1][c]) {
+          run++;
+        } else {
+          if (run >= 5) score += 3 + (run - 5);
+          run = 1;
+        }
+      }
+      if (run >= 5) score += 3 + (run - 5);
+    }
+    // N2: 2x2 blocks
+    for (let r = 0; r < n - 1; r++) {
+      for (let c = 0; c < n - 1; c++) {
+        const v = grid[r][c];
+        if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) {
+          score += 3;
+        }
+      }
+    }
+    // N4: dark ratio
+    let dark = 0;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) dark += grid[r][c];
+    const ratio = (dark * 100) / (n * n);
+    score += Math.floor(Math.abs(ratio - 50) / 5) * 10;
+    return score;
+  }
+
+  function encode(text) {
+    const bytes = encodeUTF8(String(text));
+    const { ver, ecBits, spec } = chooseVersion(bytes.length);
+    const codewords = buildCodewords(bytes, ver, spec);
+    const base = createMatrix(ver);
+    placeData(base, codewords);
+
+    let bestGrid = null;
+    let bestScore = Infinity;
+    for (let m = 0; m < 8; m++) {
+      const g = applyMaskAndFormat(base, ecBits, m);
+      const s = penaltyScore(g);
+      if (s < bestScore) {
+        bestScore = s;
+        bestGrid = g;
+      }
+    }
+    return bestGrid;
+  }
+
+  function renderQRSVG(text, opts) {
+    const options = Object.assign({ size: 220, margin: 3, fg: '#0f172a', bg: '#ffffff' }, opts);
+    const grid = encode(text);
+    const n = grid.length;
+    const total = n + options.margin * 2;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('xmlns', ns);
+    svg.setAttribute('viewBox', `0 0 ${total} ${total}`);
+    svg.setAttribute('width', String(options.size));
+    svg.setAttribute('height', String(options.size));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'QR Code');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+
+    const bgRect = document.createElementNS(ns, 'rect');
+    bgRect.setAttribute('width', String(total));
+    bgRect.setAttribute('height', String(total));
+    bgRect.setAttribute('fill', options.bg);
+    svg.appendChild(bgRect);
+
+    let d = '';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (grid[r][c]) {
+          d += `M${c + options.margin},${r + options.margin}h1v1h-1z`;
+        }
+      }
+    }
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', options.fg);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  root.DevSiteQR = { encode, renderQRSVG };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+  <script>(function () {
+  'use strict';
+
+  const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
+  const MAX_ZIP_BYTES = 100 * 1024 * 1024;
+
+  const ICONS = {
+    logo: '<path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+    moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M18 18h3v3h-3z"/>',
+  };
+
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const doc = new DOMParser().parseFromString(`<svg xmlns="${ns}">${ICONS[name] || ''}</svg>`, 'image/svg+xml');
+    for (const child of Array.from(doc.documentElement.childNodes)) {
+      svg.appendChild(document.importNode(child, true));
+    }
+    return svg;
+  }
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'class') node.className = String(v);
+        else if (k === 'disabled') node.disabled = Boolean(v);
+        else if (k === 'checked') node.checked = Boolean(v);
+        else if (k === 'value') node.value = String(v);
+        else if (k === 'selected') node.selected = Boolean(v);
+        else node.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (const ch of children) {
+      if (ch === undefined || ch === null || ch === false) continue;
+      node.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+    }
+    return node;
+  }
+
+  function isSafeURL(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    if (raw.startsWith('/') && !raw.startsWith('//')) return true;
+    try {
+      const u = new URL(raw, location.origin);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch { return false; }
+  }
+
+  function formatBytes(n) {
+    if (!n || n <= 0) return '0 B';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MiB`;
+  }
+
+  function formatTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function accessBadge(mode) {
+    if (mode === 'password') return el('span', { class: 'badge warn' }, '口令保护');
+    if (mode === 'token') return el('span', { class: 'badge accent' }, 'Token/短链');
+    return el('span', { class: 'badge ok' }, '公开');
+  }
+
+  const root = document.getElementById('app');
+  let toastTimer = null;
+  let sseSource = null;
+
+  function storageGet(key) {
+    try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch { return null; }
+  }
+  function storageSet(key, val) {
+    try { if (window.localStorage) window.localStorage.setItem(key, val); } catch { /* ignore */ }
+  }
+
+  function isLoopbackHost(host) {
+    const h = String(host || '').toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  }
+
+  function localOriginPreviewURL(rawURL, slug) {
+    const fallback = `${location.origin}/s/${encodeURIComponent(slug)}/`;
+    if (!rawURL || typeof rawURL !== 'string') return fallback;
+    try {
+      const u = new URL(rawURL, location.origin);
+      if (isLoopbackHost(location.hostname) && isLoopbackHost(u.hostname) && u.port === location.port) {
+        return `${location.origin}${u.pathname}${u.search}${u.hash}`;
+      }
+      return u.toString();
+    } catch {
+      return fallback;
+    }
+  }
+
+  const state = {
+    mode: 'detecting', // server | local
+    authenticated: false,
+    sessionInfo: {},
+    route: 'projects', // projects | detail | upload | settings
+    viewMode: storageGet('devsite:admin-view') || 'grid',
+    searchQuery: '',
+    accessFilter: 'all',
+    projects: [],
+    detailSlug: '',
+    detailTab: 'versions', // versions | files | shares | comments
+    detailProject: null,
+    versions: [],
+    filesVersion: null,
+    files: [],
+    fileFilter: '',
+    selectedFile: null,
+    filePreviewText: '',
+    filePreviewBusy: false,
+    shares: [],
+    comments: [],
+    commentFilter: 'all',
+    // upload
+    uploadFile: null,
+    uploadSlug: '',
+    uploadName: '',
+    uploadChangelog: '',
+    uploadAccess: 'password',
+    uploadPassword: '',
+    uploadTTL: '7d',
+    uploadProgress: 0,
+    uploadStage: '',
+    uploadError: '',
+    uploadReceipt: null,
+    uploadBusy: false,
+    // settings
+    settingsTab: 'tokens', // tokens | system | gc | audit
+    tokens: [],
+    gcReport: null,
+    gcBusy: false,
+    auditLogs: [],
+    // login
+    loginPwd: '',
+    loginError: '',
+    loginBusy: false,
+    // local mode
+    localProjects: [],
+    localSSEStatus: 'connecting', // connected | connecting | paused
+    localLogs: [],
+    localActiveJob: null,
+    localNewDir: '',
+  };
+
+  function showToast(msg) {
+    document.querySelectorAll('.toast').forEach((n) => n.remove());
+    const t = el('div', { class: 'toast', role: 'status' }, msg);
+    document.body.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.remove(), 2200);
+  }
+
+  async function copyText(text, label = '已复制') {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch {
+      showToast('复制失败，请手动选中');
+    }
+  }
+
+  function isDarkTheme() {
+    const t = document.documentElement.dataset.theme || 'system';
+    return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function toggleTheme() {
+    const next = isDarkTheme() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('devsite:theme', next); } catch { /* ignore */ }
+    render();
+  }
+
+  async function api(path, opts = {}) {
+    const headers = Object.assign({ 'X-DevSite-CSRF': '1' }, opts.headers || {});
+    if (opts.body && !(opts.body instanceof FormData) && typeof opts.body !== 'string') {
+      headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(opts.body);
+    }
+    const res = await fetch(path, {
+      credentials: 'same-origin',
+      ...opts,
+      headers,
+    });
+    if (res.status === 401 && state.mode === 'server' && !path.includes('/auth/login')) {
+      state.authenticated = false;
+      render();
+      throw new Error('请先登录管理员账号');
+    }
+    if (res.status === 204) return null;
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await res.json() : await res.text();
+    if (!res.ok) {
+      const msg = (data && data.error && data.error.message) || `请求失败 (${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function openModal(title, contentNode, onClose) {
+    document.querySelectorAll('.modal-backdrop').forEach((n) => n.remove());
+    const close = () => { backdrop.remove(); if (onClose) onClose(); };
+    const closeBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '关闭');
+    closeBtn.addEventListener('click', close);
+    const backdrop = el('div', { class: 'modal-backdrop', role: 'dialog', 'aria-modal': 'true' },
+      el('div', { class: 'modal' },
+        el('div', { class: 'row', style: 'justify-content:space-between;' }, el('strong', { style: 'font-size:15px;' }, title), closeBtn),
+        contentNode,
+      ),
+    );
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+    document.body.appendChild(backdrop);
+    return close;
+  }
+
+  function showQRModal(url, label) {
+    let qrNode;
+    try {
+      qrNode = window.DevSiteQR.renderQRSVG(url, { size: 200, margin: 3 });
+    } catch {
+      qrNode = el('div', { class: 'muted' }, '链接过长，无法生成二维码');
+    }
+    const copyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, '复制链接');
+    copyBtn.addEventListener('click', () => void copyText(url, '已复制链接'));
+    openModal(label || '二维码分享',
+      el('div', { class: 'col', style: 'align-items:center;' },
+        el('div', { style: 'background:#fff;padding:12px;border-radius:10px;border:1px solid var(--ds-border);' }, qrNode),
+        el('div', { class: 'mono muted', style: 'word-break:break-all;text-align:center;' }, url),
+        copyBtn,
+      ),
+    );
+  }
+
+  // ===== SERVER MODE =====
+  function parseAdminPath() {
+    const p = location.pathname;
+    const m = p.match(/^\/admin\/projects\/([^/]+)/);
+    if (m) {
+      state.route = 'detail';
+      state.detailSlug = decodeURIComponent(m[1]);
+      return;
+    }
+    if (p.startsWith('/admin/upload')) { state.route = 'upload'; return; }
+    if (p.startsWith('/admin/settings')) { state.route = 'settings'; return; }
+    state.route = 'projects';
+  }
+
+  function navigate(route, slug) {
+    state.route = route;
+    if (route === 'detail' && slug) {
+      state.detailSlug = slug;
+      state.detailTab = 'versions';
+      history.pushState({}, '', `/admin/projects/${encodeURIComponent(slug)}`);
+      void loadProjectDetail(slug);
+    } else if (route === 'upload') {
+      history.pushState({}, '', '/admin/upload');
+      render();
+    } else if (route === 'settings') {
+      history.pushState({}, '', '/admin/settings');
+      void loadSettingsData();
+    } else {
+      history.pushState({}, '', '/admin/');
+      void loadProjects();
+    }
+  }
+
+  async function loadProjects() {
+    try {
+      const data = await api('/api/v1/projects?limit=100');
+      state.projects = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+    } catch (e) { showToast(e.message); }
+    render();
+  }
+
+  async function loadProjectDetail(slug) {
+    render();
+    try {
+      const [proj, vers, shrs, cmts] = await Promise.all([
+        api(`/api/v1/projects/${encodeURIComponent(slug)}`),
+        api(`/api/v1/projects/${encodeURIComponent(slug)}/versions`),
+        api(`/api/v1/projects/${encodeURIComponent(slug)}/shares`).catch(() => ({ items: [] })),
+        api(`/api/v1/projects/${encodeURIComponent(slug)}/comments`).catch(() => ({ items: [] })),
+      ]);
+      state.detailProject = proj;
+      state.versions = Array.isArray(vers.items) ? vers.items : (Array.isArray(vers) ? vers : []);
+      state.shares = Array.isArray(shrs.items) ? shrs.items : (Array.isArray(shrs) ? shrs : []);
+      state.comments = Array.isArray(cmts.items) ? cmts.items : (Array.isArray(cmts) ? cmts : []);
+      const activeNum = proj.active_version_num || (state.versions[0] && state.versions[0].version_num);
+      if (activeNum && !state.filesVersion) {
+        state.filesVersion = activeNum;
+        void loadVersionFiles(slug, activeNum);
+      }
+    } catch (e) { showToast(e.message); }
+    render();
+  }
+
+  async function loadVersionFiles(slug, verNum) {
+    state.filesVersion = verNum;
+    state.selectedFile = null;
+    state.filePreviewText = '';
+    try {
+      const data = await api(`/api/v1/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(verNum)}/files`);
+      state.files = Array.isArray(data.files) ? data.files : [];
+    } catch (e) { showToast(e.message); }
+    render();
+  }
+
+  async function previewBlob(file) {
+    state.selectedFile = file;
+    state.filePreviewText = '';
+    const ct = (file.content_type || '').toLowerCase();
+    if (ct.startsWith('text/html') || file.rel_path.endsWith('.html')) {
+      state.filePreviewText = '出于安全策略，HTML 原型禁止在管理台同源内联渲染。请点击“打开沙箱预览”查看。';
+      render();
+      return;
+    }
+    if (ct.startsWith('image/') && !ct.includes('svg')) {
+      state.filePreviewBusy = false;
+      render();
+      return;
+    }
+    state.filePreviewBusy = true;
+    render();
+    try {
+      const res = await fetch(`/api/v1/blobs/${encodeURIComponent(file.sha256)}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      state.filePreviewText = text.length > 60000 ? `${text.slice(0, 60000)}\n\n... (内容过长已截断)` : text;
+    } catch (e) {
+      state.filePreviewText = `无法预览该文件: ${e.message}`;
+    } finally {
+      state.filePreviewBusy = false;
+      render();
+    }
+  }
+
+  async function loadSettingsData() {
+    render();
+    try {
+      if (state.settingsTab === 'tokens') {
+        const d = await api('/api/v1/tokens');
+        state.tokens = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
+      } else if (state.settingsTab === 'audit') {
+        const d = await api('/api/v1/admin/audit-logs?limit=50');
+        state.auditLogs = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
+      }
+    } catch (e) { showToast(e.message); }
+    render();
+  }
+
+  function renderLogin() {
+    const pwdInput = el('input', {
+      class: 'input',
+      type: 'password',
+      placeholder: '请输入管理员口令',
+      value: state.loginPwd,
+      autocomplete: 'current-password',
+    });
+    pwdInput.addEventListener('input', () => { state.loginPwd = pwdInput.value; });
+
+    const form = el('form', { class: 'col' },
+      el('div', { class: 'field' }, el('label', undefined, '管理员口令'), pwdInput),
+      state.loginError ? el('div', { class: 'banner error', role: 'alert' }, state.loginError) : null,
+      el('button', { class: 'btn btn-primary', type: 'submit', disabled: state.loginBusy },
+        state.loginBusy ? '登录中…' : '登录工作台'),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      state.loginBusy = true;
+      state.loginError = '';
+      render();
+      try {
+        await api('/api/v1/auth/login', { method: 'POST', body: { password: state.loginPwd } });
+        state.loginPwd = '';
+        state.authenticated = true;
+        try { state.sessionInfo = await api('/api/v1/auth/session'); } catch { /* ignore */ }
+        parseAdminPath();
+        if (state.route === 'detail') await loadProjectDetail(state.detailSlug);
+        else if (state.route === 'settings') await loadSettingsData();
+        else await loadProjects();
+      } catch (err) {
+        state.loginError = err.message || '口令错误';
+      } finally {
+        state.loginBusy = false;
+        render();
+      }
+    });
+
+    root.replaceChildren(
+      el('div', { class: 'login-page' },
+        el('div', { class: 'login-card' },
+          el('div', { class: 'brand', style: 'justify-content:center;font-size:18px;' }, icon('logo'), 'DevSite'),
+          el('div', { class: 'muted', style: 'text-align:center;' }, '轻量级产品原型托管与分享工作台'),
+          form,
+        ),
+      ),
+    );
+  }
+
+  function renderTopbar() {
+    const themeBtn = el('button', { class: 'btn btn-sm', type: 'button', title: '切换主题', 'aria-label': '切换主题' },
+      icon(isDarkTheme() ? 'sun' : 'moon'));
+    themeBtn.addEventListener('click', toggleTheme);
+
+    if (state.mode === 'local') {
+      const sseBadge = el('span', {
+        class: `badge ${state.localSSEStatus === 'connected' ? 'ok' : state.localSSEStatus === 'connecting' ? 'warn' : ''}`,
+      },
+        el('span', { class: 'dot' }),
+        state.localSSEStatus === 'connected' ? '热重载已连接 (SSE)' : state.localSSEStatus === 'connecting' ? 'SSE 重连中' : 'SSE 已暂停',
+      );
+      return el('header', { class: 'topbar' },
+        el('div', { class: 'brand' }, icon('logo'), 'devsite local'),
+        sseBadge,
+        el('div', { class: 'spacer' }),
+        themeBtn,
+      );
+    }
+
+    const logoutBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '退出');
+    logoutBtn.addEventListener('click', async () => {
+      try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+      state.authenticated = false;
+      render();
+    });
+
+    return el('header', { class: 'topbar' },
+      (() => {
+        const b = el('div', { class: 'brand' }, icon('logo'), 'DevSite');
+        b.addEventListener('click', () => navigate('projects'));
+        return b;
+      })(),
+      el('nav', { class: 'nav' },
+        ...[
+          { k: 'projects', l: '项目' },
+          { k: 'upload', l: '上传发布' },
+          { k: 'settings', l: '设置' },
+        ].map((n) => {
+          const b = el('button', { class: `nav-btn ${state.route === n.k || (state.route === 'detail' && n.k === 'projects') ? 'active' : ''}`, type: 'button' }, n.l);
+          b.addEventListener('click', () => navigate(n.k));
+          return b;
+        }),
+      ),
+      el('div', { class: 'spacer' }),
+      themeBtn,
+      logoutBtn,
+    );
+  }
+
+  function showCreateProjectModal() {
+    const slugIn = el('input', { class: 'input mono', type: 'text', placeholder: 'my-prototype' });
+    const nameIn = el('input', { class: 'input', type: 'text', placeholder: '项目名称' });
+    const accessSel = el('select', { class: 'select' },
+      el('option', { value: 'password' }, '口令保护 (password)'),
+      el('option', { value: 'public' }, '公开 (public)'),
+      el('option', { value: 'token' }, 'Token/短链 (token)'),
+    );
+    const pwdIn = el('input', { class: 'input', type: 'password', placeholder: '访问口令（可选）' });
+    const ttlSel = el('select', { class: 'select' },
+      el('option', { value: '7d' }, '7 天'),
+      el('option', { value: '24h' }, '24 小时'),
+      el('option', { value: '30d' }, '30 天'),
+      el('option', { value: 'never' }, '永久'),
+    );
+    const errBox = el('div', { class: 'banner error', style: 'display:none;' });
+    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit' }, '创建项目');
+
+    let closeFn;
+    const form = el('form', { class: 'col' },
+      el('div', { class: 'field' }, el('label', undefined, 'Slug（小写字母、数字、连字符）'), slugIn),
+      el('div', { class: 'field' }, el('label', undefined, '项目名称'), nameIn),
+      el('div', { class: 'row' },
+        el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '访问策略'), accessSel),
+        el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '有效期'), ttlSel),
+      ),
+      el('div', { class: 'field' }, el('label', undefined, '访问口令（口令模式）'), pwdIn),
+      errBox,
+      submitBtn,
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const slug = slugIn.value.trim();
+      if (!SLUG_RE.test(slug)) {
+        errBox.textContent = 'Slug 格式不合法（3-64 位小写字母、数字、连字符，首尾为字母或数字）';
+        errBox.style.display = 'block';
+        return;
+      }
+      submitBtn.disabled = true;
+      try {
+        await api('/api/v1/projects', {
+          method: 'POST',
+          body: {
+            slug,
+            name: nameIn.value.trim() || slug,
+            access_mode: accessSel.value,
+            password: pwdIn.value || undefined,
+            ttl: ttlSel.value,
+          },
+        });
+        showToast('项目已创建');
+        if (closeFn) closeFn();
+        await loadProjects();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = 'block';
+        submitBtn.disabled = false;
+      }
+    });
+    closeFn = openModal('新建原型项目', form);
+  }
+
+  function renderProjectsView() {
+    const q = state.searchQuery.trim().toLowerCase();
+    const list = state.projects.filter((p) => {
+      if (state.accessFilter !== 'all' && p.access_mode !== state.accessFilter) return false;
+      if (!q) return true;
+      return (p.slug || '').toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q);
+    });
+
+    const searchIn = el('input', { class: 'input', type: 'search', placeholder: '搜索项目名或 slug…', value: state.searchQuery, style: 'min-width:200px;' });
+    searchIn.addEventListener('input', () => { state.searchQuery = searchIn.value; render(); });
+
+    const filterSel = el('select', { class: 'select' },
+      el('option', { value: 'all', selected: state.accessFilter === 'all' }, '全部策略'),
+      el('option', { value: 'public', selected: state.accessFilter === 'public' }, '公开'),
+      el('option', { value: 'password', selected: state.accessFilter === 'password' }, '口令保护'),
+      el('option', { value: 'token', selected: state.accessFilter === 'token' }, 'Token/短链'),
+    );
+    filterSel.addEventListener('change', () => { state.accessFilter = filterSel.value; render(); });
+
+    const gridBtn = el('button', { class: `btn btn-sm ${state.viewMode === 'grid' ? 'btn-primary' : ''}`, type: 'button' }, '卡片');
+    gridBtn.addEventListener('click', () => { state.viewMode = 'grid'; storageSet('devsite:admin-view', 'grid'); render(); });
+    const listBtn = el('button', { class: `btn btn-sm ${state.viewMode === 'list' ? 'btn-primary' : ''}`, type: 'button' }, '列表');
+    listBtn.addEventListener('click', () => { state.viewMode = 'list'; storageSet('devsite:admin-view', 'list'); render(); });
+
+    const newBtn = el('button', { class: 'btn btn-sm', type: 'button' }, icon('plus'), '新建');
+    newBtn.addEventListener('click', showCreateProjectModal);
+
+    const upBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, icon('upload'), '上传 ZIP');
+    upBtn.addEventListener('click', () => navigate('upload'));
+
+    const head = el('div', { class: 'page-head' },
+      el('h1', { class: 'page-title' }, `全部原型 (${list.length})`),
+      el('div', { class: 'toolbar-row' }, searchIn, filterSel, gridBtn, listBtn, newBtn, upBtn),
+    );
+
+    if (!list.length) {
+      return el('main', { class: 'container' }, head,
+        el('div', { class: 'card empty' }, '暂无匹配的原型项目。点击右上角“上传 ZIP”或“新建”开始使用。'),
+      );
+    }
+
+    const previewUrl = (p) => localOriginPreviewURL(p.latest_url, p.slug);
+
+    const body = state.viewMode === 'grid'
+      ? el('div', { class: 'grid' },
+          ...list.map((p) => {
+            const titleEl = el('div', { class: 'project-title' }, p.name || p.slug);
+            titleEl.addEventListener('click', () => navigate('detail', p.slug));
+            const openBtn = el('a', { class: 'btn btn-sm', href: isSafeURL(previewUrl(p)) ? previewUrl(p) : '#', target: '_blank', rel: 'noopener noreferrer' }, '预览');
+            const copyBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '复制');
+            copyBtn.addEventListener('click', () => void copyText(previewUrl(p), '已复制分享链接'));
+            const detailBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '详情');
+            detailBtn.addEventListener('click', () => navigate('detail', p.slug));
+            const delBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: '删除项目' }, icon('trash'));
+            delBtn.addEventListener('click', async () => {
+              if (!confirm(`确认删除项目 "${p.slug}" 及全部版本？`)) return;
+              try {
+                await api(`/api/v1/projects/${encodeURIComponent(p.slug)}`, { method: 'DELETE' });
+                showToast('项目已删除');
+                await loadProjects();
+              } catch (e) { showToast(e.message); }
+            });
+            return el('article', { class: 'project-card' },
+              el('div', { class: 'project-cover' },
+                el('span', undefined, (p.name || p.slug).slice(0, 2).toUpperCase()),
+                p.active_version_num ? el('span', { class: 'badge ok' }, `v${p.active_version_num}`) : el('span', { class: 'badge' }, '草稿'),
+              ),
+              el('div', undefined, titleEl, el('div', { class: 'mono muted' }, p.slug)),
+              el('div', { class: 'row' }, accessBadge(p.access_mode), el('span', { class: 'muted' }, formatTime(p.updated_at))),
+              el('div', { class: 'row', style: 'margin-top:auto;' }, openBtn, copyBtn, detailBtn, delBtn),
+            );
+          }),
+        )
+      : el('div', { class: 'card table-wrap' },
+          el('table', undefined,
+            el('thead', undefined, el('tr', undefined,
+              el('th', undefined, '项目'),
+              el('th', undefined, '版本'),
+              el('th', undefined, '访问策略'),
+              el('th', undefined, '更新时间'),
+              el('th', undefined, '操作'),
+            )),
+            el('tbody', undefined,
+              ...list.map((p) => {
+                const det = el('button', { class: 'btn btn-sm', type: 'button' }, '详情');
+                det.addEventListener('click', () => navigate('detail', p.slug));
+                const cp = el('button', { class: 'btn btn-sm', type: 'button' }, '复制');
+                cp.addEventListener('click', () => void copyText(previewUrl(p), '已复制分享链接'));
+                return el('tr', undefined,
+                  el('td', undefined, el('strong', undefined, p.name || p.slug), el('div', { class: 'mono muted' }, p.slug)),
+                  el('td', undefined, p.active_version_num ? `v${p.active_version_num}` : '—'),
+                  el('td', undefined, accessBadge(p.access_mode)),
+                  el('td', { class: 'muted' }, formatTime(p.updated_at)),
+                  el('td', undefined, el('div', { class: 'row' },
+                    el('a', { class: 'btn btn-sm', href: previewUrl(p), target: '_blank', rel: 'noopener noreferrer' }, '预览'),
+                    cp, det,
+                  )),
+                );
+              }),
+            ),
+          ),
+        );
+
+    return el('main', { class: 'container' }, head, body);
+  }
+
+  function showPolicyModal(proj) {
+    const accessSel = el('select', { class: 'select' },
+      el('option', { value: 'public', selected: proj.access_mode === 'public' }, '公开 (public)'),
+      el('option', { value: 'password', selected: proj.access_mode === 'password' }, '口令保护 (password)'),
+      el('option', { value: 'token', selected: proj.access_mode === 'token' }, 'Token/短链 (token)'),
+    );
+    const pwdIn = el('input', { class: 'input', type: 'password', placeholder: '新口令（留空保持不变）' });
+    const ttlSel = el('select', { class: 'select' },
+      el('option', { value: '' }, '保持当前有效期'),
+      el('option', { value: '24h' }, '24 小时'),
+      el('option', { value: '7d' }, '7 天'),
+      el('option', { value: '30d' }, '30 天'),
+      el('option', { value: 'never' }, '永久'),
+    );
+    const btn = el('button', { class: 'btn btn-primary', type: 'submit' }, '保存策略');
+    let closeFn;
+    const form = el('form', { class: 'col' },
+      el('div', { class: 'field' }, el('label', undefined, '访问模式'), accessSel),
+      el('div', { class: 'field' }, el('label', undefined, '口令（仅口令模式）'), pwdIn),
+      el('div', { class: 'field' }, el('label', undefined, '有效期'), ttlSel),
+      btn,
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      try {
+        const body = { access_mode: accessSel.value };
+        if (pwdIn.value) body.password = pwdIn.value;
+        if (ttlSel.value) body.ttl = ttlSel.value;
+        await api(`/api/v1/projects/${encodeURIComponent(proj.slug)}`, { method: 'PATCH', body });
+        showToast('访问策略已更新');
+        if (closeFn) closeFn();
+        await loadProjectDetail(proj.slug);
+      } catch (err) {
+        showToast(err.message);
+        btn.disabled = false;
+      }
+    });
+    closeFn = openModal('修改访问策略', form);
+  }
+
+  function renderProjectDetail() {
+    const p = state.detailProject;
+    if (!p) {
+      return el('main', { class: 'container' }, el('div', { class: 'card empty' }, '正在加载项目详情…'));
+    }
+    const pUrl = localOriginPreviewURL(p.latest_url, p.slug);
+    const backBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '← 返回列表');
+    backBtn.addEventListener('click', () => navigate('projects'));
+    const policyBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '访问策略');
+    policyBtn.addEventListener('click', () => showPolicyModal(p));
+    const cpBtn = el('button', { class: 'btn btn-sm', type: 'button' }, icon('copy'), '复制链接');
+    cpBtn.addEventListener('click', () => void copyText(pUrl, '已复制预览链接'));
+    const qrBtn = el('button', { class: 'btn btn-sm', type: 'button' }, icon('qr'), '二维码');
+    qrBtn.addEventListener('click', () => showQRModal(pUrl, p.name || p.slug));
+
+    const header = el('div', { class: 'card' },
+      el('div', { class: 'page-head' },
+        el('div', { class: 'row' },
+          backBtn,
+          el('div', undefined,
+            el('h1', { class: 'page-title' }, p.name || p.slug),
+            el('div', { class: 'mono muted' }, p.slug),
+          ),
+          accessBadge(p.access_mode),
+          p.active_version_num ? el('span', { class: 'badge ok' }, `LIVE v${p.active_version_num}`) : null,
+        ),
+        el('div', { class: 'row' },
+          el('a', { class: 'btn btn-primary btn-sm', href: pUrl, target: '_blank', rel: 'noopener noreferrer' }, icon('ext'), '打开预览'),
+          cpBtn, qrBtn, policyBtn,
+        ),
+      ),
+    );
+
+    const tabs = el('div', { class: 'tabs' },
+      ...[
+        { k: 'versions', l: `版本时间线 (${state.versions.length})` },
+        { k: 'files', l: '文件清单' },
+        { k: 'shares', l: `分享短链 (${state.shares.length})` },
+        { k: 'comments', l: `批注评论 (${state.comments.length})` },
+      ].map((t) => {
+        const b = el('button', { class: `tab-btn ${state.detailTab === t.k ? 'active' : ''}`, type: 'button' }, t.l);
+        b.addEventListener('click', () => {
+          state.detailTab = t.k;
+          if (t.k === 'files' && !state.files.length && state.versions[0]) {
+            void loadVersionFiles(p.slug, p.active_version_num || state.versions[0].version_num);
+          }
+          render();
+        });
+        return b;
+      }),
+    );
+
+    let tabBody;
+    if (state.detailTab === 'versions') {
+      tabBody = el('div', { class: 'card table-wrap' },
+        state.versions.length
+          ? el('table', undefined,
+              el('thead', undefined, el('tr', undefined,
+                el('th', undefined, '版本'),
+                el('th', undefined, '说明'),
+                el('th', undefined, '统计'),
+                el('th', undefined, '发布时间'),
+                el('th', undefined, '操作'),
+              )),
+              el('tbody', undefined,
+                ...state.versions.map((v) => {
+                  const isLive = Boolean(v.is_active || v.version_num === p.active_version_num || v.id === p.active_version_id);
+                  const rbBtn = !isLive
+                    ? el('button', { class: 'btn btn-sm', type: 'button' }, '回滚到此版')
+                    : null;
+                  if (rbBtn) {
+                    rbBtn.addEventListener('click', async () => {
+                      if (!confirm(`确认将线上版本回滚至 v${v.version_num}？`)) return;
+                      try {
+                        await api(`/api/v1/projects/${encodeURIComponent(p.slug)}/versions/${v.version_num}/rollback`, { method: 'POST' });
+                        showToast(`已回滚至 v${v.version_num}`);
+                        await loadProjectDetail(p.slug);
+                      } catch (e) { showToast(e.message); }
+                    });
+                  }
+                  const fBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '文件');
+                  fBtn.addEventListener('click', () => {
+                    state.detailTab = 'files';
+                    void loadVersionFiles(p.slug, v.version_num);
+                  });
+                  return el('tr', undefined,
+                    el('td', undefined, el('strong', undefined, `v${v.version_num}`), ' ', isLive ? el('span', { class: 'badge ok' }, 'LIVE') : null),
+                    el('td', undefined, v.changelog || v.label || '—'),
+                    el('td', { class: 'muted' }, `${v.file_count ?? 0} 文件 · ${formatBytes(v.total_bytes)}`),
+                    el('td', { class: 'muted' }, formatTime(v.created_at)),
+                    el('td', undefined, el('div', { class: 'row' },
+                      el('a', { class: 'btn btn-sm', href: `/s/${encodeURIComponent(p.slug)}/v/${v.version_num}/`, target: '_blank', rel: 'noopener noreferrer' }, '预览'),
+                      fBtn, rbBtn,
+                    )),
+                  );
+                }),
+              ),
+            )
+          : el('div', { class: 'empty' }, '暂无版本记录'),
+      );
+    } else if (state.detailTab === 'files') {
+      const fSearch = el('input', { class: 'input', type: 'search', placeholder: '过滤文件路径…', value: state.fileFilter });
+      fSearch.addEventListener('input', () => { state.fileFilter = fSearch.value; render(); });
+      const filteredFiles = state.files.filter((f) => !state.fileFilter || f.rel_path.toLowerCase().includes(state.fileFilter.toLowerCase()));
+      const verSel = el('select', { class: 'select' },
+        ...state.versions.map((v) => el('option', { value: String(v.version_num), selected: Number(v.version_num) === Number(state.filesVersion) }, `v${v.version_num}`)),
+      );
+      verSel.addEventListener('change', () => void loadVersionFiles(p.slug, Number(verSel.value)));
+
+      const sel = state.selectedFile;
+      let previewPane;
+      if (!sel) {
+        previewPane = el('div', { class: 'card empty' }, '点击左侧文件查看安全只读预览');
+      } else if ((sel.content_type || '').startsWith('image/') && !(sel.content_type || '').includes('svg')) {
+        previewPane = el('div', { class: 'card' },
+          el('strong', { class: 'mono' }, sel.rel_path),
+          el('img', { src: `/api/v1/blobs/${encodeURIComponent(sel.sha256)}`, alt: sel.rel_path, style: 'max-width:100%;max-height:420px;object-fit:contain;border-radius:6px;' }),
+        );
+      } else {
+        previewPane = el('div', { class: 'card' },
+          el('div', { class: 'row', style: 'justify-content:space-between;' },
+            el('strong', { class: 'mono' }, sel.rel_path),
+            el('a', { class: 'btn btn-sm', href: `/s/${encodeURIComponent(p.slug)}/v/${state.filesVersion}/`, target: '_blank', rel: 'noopener noreferrer' }, '打开沙箱预览'),
+          ),
+          el('pre', { class: 'code-view' }, state.filePreviewBusy ? '加载中…' : state.filePreviewText),
+        );
+      }
+
+      tabBody = el('div', { class: 'col' },
+        el('div', { class: 'row' }, verSel, fSearch),
+        el('div', { class: 'files-split' },
+          el('div', { class: 'card table-wrap', style: 'max-height:500px;overflow-y:auto;' },
+            el('table', undefined,
+              el('thead', undefined, el('tr', undefined, el('th', undefined, '路径'), el('th', undefined, '大小'))),
+              el('tbody', undefined,
+                ...filteredFiles.map((f) => {
+                  const tr = el('tr', { style: `cursor:pointer;${sel && sel.rel_path === f.rel_path ? 'background:var(--ds-accent-soft);' : ''}` },
+                    el('td', { class: 'mono' }, f.rel_path),
+                    el('td', { class: 'muted' }, formatBytes(f.size_bytes)),
+                  );
+                  tr.addEventListener('click', () => void previewBlob(f));
+                  return tr;
+                }),
+              ),
+            ),
+          ),
+          previewPane,
+        ),
+      );
+    } else if (state.detailTab === 'shares') {
+      const ttlSel = el('select', { class: 'select' },
+        el('option', { value: '24h' }, '24 小时'),
+        el('option', { value: '7d', selected: true }, '7 天'),
+        el('option', { value: '30d' }, '30 天'),
+        el('option', { value: 'never' }, '永久'),
+      );
+      const accessSel = el('select', { class: 'select' },
+        el('option', { value: 'public' }, '公开短链'),
+        el('option', { value: 'password' }, '口令保护'),
+      );
+      const pwdIn = el('input', { class: 'input', type: 'password', placeholder: '口令（仅口令模式）' });
+      const createBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, icon('plus'), '创建分享短链');
+      createBtn.addEventListener('click', async () => {
+        try {
+          await api(`/api/v1/projects/${encodeURIComponent(p.slug)}/shares`, {
+            method: 'POST',
+            body: {
+              access_mode: accessSel.value,
+              password: accessSel.value === 'password' ? (pwdIn.value || undefined) : undefined,
+              ttl: ttlSel.value,
+            },
+          });
+          pwdIn.value = '';
+          showToast('分享短链已创建');
+          await loadProjectDetail(p.slug);
+        } catch (e) { showToast(e.message); }
+      });
+
+      tabBody = el('div', { class: 'col' },
+        el('div', { class: 'card row' }, accessSel, ttlSel, pwdIn, createBtn),
+        el('div', { class: 'card table-wrap' },
+          state.shares.length
+            ? el('table', undefined,
+                el('thead', undefined, el('tr', undefined,
+                  el('th', undefined, '短链'),
+                  el('th', undefined, '策略'),
+                  el('th', undefined, '过期时间'),
+                  el('th', undefined, '状态'),
+                  el('th', undefined, '操作'),
+                )),
+                el('tbody', undefined,
+                  ...state.shares.map((s) => {
+                    const url = s.share_url || `${location.origin}/l/${encodeURIComponent(s.token || '')}`;
+                    const cp = el('button', { class: 'btn btn-sm', type: 'button' }, '复制');
+                    cp.addEventListener('click', () => void copyText(url, '已复制短链'));
+                    const qr = el('button', { class: 'btn btn-sm', type: 'button' }, '二维码');
+                    qr.addEventListener('click', () => showQRModal(url, '独立分享短链'));
+                    const rv = !s.revoked_at
+                      ? el('button', { class: 'btn btn-sm btn-danger', type: 'button' }, '吊销')
+                      : null;
+                    if (rv) {
+                      rv.addEventListener('click', async () => {
+                        if (!confirm('确认吊销该分享短链？')) return;
+                        try {
+                          await api(`/api/v1/projects/${encodeURIComponent(p.slug)}/shares/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
+                          showToast('已吊销');
+                          await loadProjectDetail(p.slug);
+                        } catch (e) { showToast(e.message); }
+                      });
+                    }
+                    return el('tr', undefined,
+                      el('td', { class: 'mono' }, url),
+                      el('td', undefined, accessBadge(s.access_mode)),
+                      el('td', { class: 'muted' }, s.expires_at ? formatTime(s.expires_at) : '永久'),
+                      el('td', undefined, s.revoked_at ? el('span', { class: 'badge danger' }, '已吊销') : el('span', { class: 'badge ok' }, '有效')),
+                      el('td', undefined, el('div', { class: 'row' }, cp, qr, rv)),
+                    );
+                  }),
+                ),
+              )
+            : el('div', { class: 'empty' }, '暂无独立分享短链'),
+        ),
+      );
+    } else {
+      const list = state.comments.filter((c) => state.commentFilter === 'open' ? !c.resolved : state.commentFilter === 'resolved' ? Boolean(c.resolved) : true);
+      tabBody = el('div', { class: 'col' },
+        el('div', { class: 'row' },
+          ...['all', 'open', 'resolved'].map((k) => {
+            const b = el('button', { class: `btn btn-sm ${state.commentFilter === k ? 'btn-primary' : ''}`, type: 'button' },
+              k === 'all' ? '全部' : k === 'open' ? '待处理' : '已解决');
+            b.addEventListener('click', () => { state.commentFilter = k; render(); });
+            return b;
+          }),
+        ),
+        el('div', { class: 'card' },
+          list.length
+            ? el('div', { class: 'col' },
+                ...list.map((c) => {
+                  const toggle = el('button', { class: 'btn btn-sm', type: 'button' }, c.resolved ? '重新打开' : '标记已解决');
+                  toggle.addEventListener('click', async () => {
+                    try {
+                      await api(`/api/v1/projects/${encodeURIComponent(p.slug)}/comments/${encodeURIComponent(c.id)}`, {
+                        method: 'PATCH',
+                        body: { resolved: !c.resolved },
+                      });
+                      c.resolved = !c.resolved;
+                      render();
+                    } catch (e) { showToast(e.message); }
+                  });
+                  return el('div', { style: 'padding:10px;border:1px solid var(--ds-border);border-radius:8px;display:flex;justify-content:space-between;gap:10px;' },
+                    el('div', { class: 'col', style: 'gap:4px;' },
+                      el('div', { class: 'row' },
+                        el('strong', undefined, c.author_name || '访客'),
+                        el('span', { class: `badge ${c.resolved ? 'ok' : 'warn'}` }, c.resolved ? '已解决' : '待处理'),
+                        el('span', { class: 'muted mono' }, c.page_path || 'index.html'),
+                      ),
+                      el('div', { style: 'white-space:pre-wrap;word-break:break-word;' }, c.body || ''),
+                      el('div', { class: 'muted' }, formatTime(c.created_at)),
+                    ),
+                    toggle,
+                  );
+                }),
+              )
+            : el('div', { class: 'empty' }, '暂无批注评论'),
+        ),
+      );
+    }
+
+    return el('main', { class: 'container' }, header, tabs, tabBody);
+  }
+
+  async function pickZipFile(file) {
+    state.uploadError = '';
+    state.uploadReceipt = null;
+    if (!file) return;
+    if (file.size > MAX_ZIP_BYTES) {
+      state.uploadError = `压缩包体积 ${formatBytes(file.size)} 超过 100 MiB 上限`;
+      render();
+      return;
+    }
+    // Check ZIP magic bytes PK\x03\x04
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (!(head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05))) {
+      state.uploadError = '所选文件不是合法的 ZIP 压缩包';
+      render();
+      return;
+    }
+    state.uploadFile = file;
+    if (!state.uploadSlug) {
+      const base = file.name.replace(/\.zip$/i, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+      if (base.length >= 3) state.uploadSlug = base.slice(0, 64);
+    }
+    render();
+  }
+
+  function submitArchiveUpload(e) {
+    e.preventDefault();
+    state.uploadError = '';
+    if (!state.uploadFile) { state.uploadError = '请先选择或拖拽 .zip 文件'; render(); return; }
+    const slug = state.uploadSlug.trim();
+    if (!SLUG_RE.test(slug)) {
+      state.uploadError = '项目 slug 格式不合法（需匹配 ^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$）';
+      render();
+      return;
+    }
+    state.uploadBusy = true;
+    state.uploadProgress = 0;
+    state.uploadStage = '正在上传压缩包…';
+    render();
+
+    const fd = new FormData();
+    fd.append('file', state.uploadFile);
+    fd.append('meta', JSON.stringify({
+      project_slug: slug,
+      project_name: state.uploadName.trim() || slug,
+      changelog: state.uploadChangelog.trim(),
+      access_mode: state.uploadAccess,
+      password: state.uploadAccess === 'password' ? (state.uploadPassword || undefined) : undefined,
+      ttl: state.uploadTTL,
+    }));
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/v1/publish/archive');
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-DevSite-CSRF', '1');
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        state.uploadProgress = Math.round((ev.loaded / ev.total) * 100);
+        if (state.uploadProgress >= 100) state.uploadStage = '服务端解包与 CAS 入库中…';
+        const bar = document.getElementById('ds-upload-bar');
+        const lbl = document.getElementById('ds-upload-lbl');
+        if (bar) bar.style.width = `${state.uploadProgress}%`;
+        if (lbl) lbl.textContent = `${state.uploadStage} (${state.uploadProgress}%)`;
+      }
+    };
+    xhr.onload = () => {
+      state.uploadBusy = false;
+      try {
+        const data = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300) {
+          state.uploadReceipt = data;
+          state.uploadFile = null;
+          state.uploadProgress = 100;
+          state.uploadStage = '发布完成';
+          showToast('原型发布成功');
+        } else {
+          state.uploadError = data?.error?.message || `上传失败 (${xhr.status})`;
+        }
+      } catch {
+        state.uploadError = `上传失败 (${xhr.status})`;
+      }
+      render();
+    };
+    xhr.onerror = () => {
+      state.uploadBusy = false;
+      state.uploadError = '网络错误，上传中断';
+      render();
+    };
+    xhr.send(fd);
+  }
+
+  function renderUploadView() {
+    const fileInput = el('input', { type: 'file', accept: '.zip,application/zip', style: 'display:none;' });
+    fileInput.addEventListener('change', () => void pickZipFile(fileInput.files?.[0]));
+
+    const drop = el('div', { class: 'dropzone' },
+      icon('upload'),
+      el('strong', undefined, state.uploadFile ? `已选择: ${state.uploadFile.name} (${formatBytes(state.uploadFile.size)})` : '拖拽 .zip 原型压缩包到这里，或点击选择'),
+      el('span', { class: 'muted' }, '上限 100 MiB · 客户端自动校验 ZIP 魔数 · 服务端自动过滤 .env / .git / node_modules'),
+    );
+    drop.addEventListener('click', () => fileInput.click());
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('drag');
+      void pickZipFile(e.dataTransfer?.files?.[0]);
+    });
+
+    const slugIn = el('input', { class: 'input mono', type: 'text', value: state.uploadSlug, placeholder: 'my-prototype' });
+    slugIn.addEventListener('input', () => { state.uploadSlug = slugIn.value; });
+    const nameIn = el('input', { class: 'input', type: 'text', value: state.uploadName, placeholder: '项目展示名称（可选）' });
+    nameIn.addEventListener('input', () => { state.uploadName = nameIn.value; });
+    const logIn = el('input', { class: 'input', type: 'text', value: state.uploadChangelog, placeholder: '版本说明（可选）' });
+    logIn.addEventListener('input', () => { state.uploadChangelog = logIn.value; });
+    const accSel = el('select', { class: 'select' },
+      el('option', { value: 'password', selected: state.uploadAccess === 'password' }, '口令保护 (password)'),
+      el('option', { value: 'public', selected: state.uploadAccess === 'public' }, '公开 (public)'),
+      el('option', { value: 'token', selected: state.uploadAccess === 'token' }, 'Token/短链 (token)'),
+    );
+    accSel.addEventListener('change', () => { state.uploadAccess = accSel.value; render(); });
+    const pwdIn = state.uploadAccess === 'password'
+      ? el('input', { class: 'input', type: 'password', value: state.uploadPassword, placeholder: '访问口令' })
+      : null;
+    if (pwdIn) pwdIn.addEventListener('input', () => { state.uploadPassword = pwdIn.value; });
+    const ttlSel = el('select', { class: 'select' },
+      el('option', { value: '24h', selected: state.uploadTTL === '24h' }, '24 小时'),
+      el('option', { value: '7d', selected: state.uploadTTL === '7d' }, '7 天'),
+      el('option', { value: '30d', selected: state.uploadTTL === '30d' }, '30 天'),
+      el('option', { value: 'never', selected: state.uploadTTL === 'never' }, '永久'),
+    );
+    ttlSel.addEventListener('change', () => { state.uploadTTL = ttlSel.value; });
+
+    const form = el('form', { class: 'card col' },
+      drop, fileInput,
+      el('div', { class: 'row' },
+        el('div', { class: 'field', style: 'flex:1;min-width:200px;' }, el('label', undefined, '目标项目 Slug'), slugIn),
+        el('div', { class: 'field', style: 'flex:1;min-width:200px;' }, el('label', undefined, '项目名称'), nameIn),
+      ),
+      el('div', { class: 'field' }, el('label', undefined, '版本说明 (changelog)'), logIn),
+      el('div', { class: 'row' },
+        el('div', { class: 'field', style: 'flex:1;min-width:150px;' }, el('label', undefined, '访问模式'), accSel),
+        el('div', { class: 'field', style: 'flex:1;min-width:150px;' }, el('label', undefined, '有效期'), ttlSel),
+      ),
+      pwdIn ? el('div', { class: 'field' }, el('label', undefined, '访问口令'), pwdIn) : null,
+      state.uploadBusy
+        ? el('div', { class: 'col' },
+            el('div', { id: 'ds-upload-lbl', class: 'muted' }, `${state.uploadStage} (${state.uploadProgress}%)`),
+            el('div', { class: 'progress-track' }, el('div', { id: 'ds-upload-bar', class: 'progress-fill', style: `width:${state.uploadProgress}%` })),
+          )
+        : null,
+      state.uploadError ? el('div', { class: 'banner error' }, state.uploadError) : null,
+      el('div', { class: 'row' },
+        el('button', { class: 'btn btn-primary', type: 'submit', disabled: state.uploadBusy }, state.uploadBusy ? '上传中…' : '开始上传发布'),
+      ),
+    );
+    form.addEventListener('submit', submitArchiveUpload);
+
+    const receipt = state.uploadReceipt
+      ? (() => {
+          const url = localOriginPreviewURL(state.uploadReceipt.urls?.latest || state.uploadReceipt.latest_url, state.uploadReceipt.project_slug);
+          const cp = el('button', { class: 'btn btn-sm', type: 'button' }, '复制链接');
+          cp.addEventListener('click', () => void copyText(url, '已复制链接'));
+          const qr = el('button', { class: 'btn btn-sm', type: 'button' }, '二维码');
+          qr.addEventListener('click', () => showQRModal(url, state.uploadReceipt.project_slug));
+          return el('div', { class: 'card' },
+            el('div', { class: 'banner ok' }, `发布成功！版本 v${state.uploadReceipt.version_num}（${state.uploadReceipt.file_count} 文件，${formatBytes(state.uploadReceipt.total_bytes)}）`),
+            el('div', { class: 'mono' }, url),
+            el('div', { class: 'row' },
+              el('a', { class: 'btn btn-primary btn-sm', href: url, target: '_blank', rel: 'noopener noreferrer' }, '立即预览'),
+              cp, qr,
+            ),
+          );
+        })()
+      : null;
+
+    return el('main', { class: 'container' },
+      el('div', { class: 'page-head' }, el('h1', { class: 'page-title' }, 'Web 拖拽上传原型')),
+      receipt,
+      form,
+    );
+  }
+
+  function renderSettingsView() {
+    const tabs = el('div', { class: 'tabs' },
+      ...[
+        { k: 'tokens', l: 'API Token' },
+        { k: 'system', l: '域名与沙箱状态' },
+        { k: 'gc', l: 'CAS 存储与 GC' },
+        { k: 'audit', l: '审计日志' },
+      ].map((t) => {
+        const b = el('button', { class: `tab-btn ${state.settingsTab === t.k ? 'active' : ''}`, type: 'button' }, t.l);
+        b.addEventListener('click', () => { state.settingsTab = t.k; void loadSettingsData(); });
+        return b;
+      }),
+    );
+
+    let body;
+    if (state.settingsTab === 'tokens') {
+      const nameIn = el('input', { class: 'input', type: 'text', placeholder: 'Token 名称（如 MacBook CLI）' });
+      const expSel = el('select', { class: 'select' },
+        el('option', { value: '30d' }, '30 天'),
+        el('option', { value: '90d', selected: true }, '90 天'),
+        el('option', { value: '365d' }, '1 年'),
+        el('option', { value: 'never' }, '永久'),
+      );
+      const genBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, '生成 API Token');
+      genBtn.addEventListener('click', async () => {
+        const name = nameIn.value.trim();
+        if (!name) { showToast('请输入 Token 名称'); return; }
+        try {
+          const created = await api('/api/v1/tokens', {
+            method: 'POST',
+            body: { name, scopes: ['read', 'publish', 'comment'], expires_in: expSel.value },
+          });
+          nameIn.value = '';
+          const plain = created.plain_token || created.token || '';
+          const cp = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, '复制 Token');
+          cp.addEventListener('click', () => void copyText(plain, '已复制明文 Token'));
+          openModal('请立即保存 API Token（仅展示一次）',
+            el('div', { class: 'col' },
+              el('div', { class: 'muted' }, '关闭弹窗后服务端仅保留哈希值，无法再次查看明文。'),
+              el('div', { class: 'token-box' }, plain),
+              cp,
+            ),
+          );
+          await loadSettingsData();
+        } catch (e) { showToast(e.message); }
+      });
+
+      body = el('div', { class: 'col' },
+        el('div', { class: 'card row' }, nameIn, expSel, genBtn),
+        el('div', { class: 'card table-wrap' },
+          state.tokens.length
+            ? el('table', undefined,
+                el('thead', undefined, el('tr', undefined,
+                  el('th', undefined, '名称'),
+                  el('th', undefined, '前缀'),
+                  el('th', undefined, '最近使用'),
+                  el('th', undefined, '状态'),
+                  el('th', undefined, '操作'),
+                )),
+                el('tbody', undefined,
+                  ...state.tokens.map((t) => {
+                    const rv = !t.revoked_at
+                      ? el('button', { class: 'btn btn-sm btn-danger', type: 'button' }, '吊销')
+                      : null;
+                    if (rv) {
+                      rv.addEventListener('click', async () => {
+                        if (!confirm(`确认吊销 Token "${t.name}"？`)) return;
+                        try {
+                          await api(`/api/v1/tokens/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+                          showToast('已吊销');
+                          await loadSettingsData();
+                        } catch (e) { showToast(e.message); }
+                      });
+                    }
+                    return el('tr', undefined,
+                      el('td', undefined, t.name),
+                      el('td', { class: 'mono' }, `${t.token_prefix || 'dsk_'}…`),
+                      el('td', { class: 'muted' }, formatTime(t.last_used_at)),
+                      el('td', undefined, t.revoked_at ? el('span', { class: 'badge danger' }, '已吊销') : el('span', { class: 'badge ok' }, '有效')),
+                      el('td', undefined, rv || '—'),
+                    );
+                  }),
+                ),
+              )
+            : el('div', { class: 'empty' }, '暂无 API Token'),
+        ),
+      );
+    } else if (state.settingsTab === 'system') {
+      const s = state.sessionInfo || {};
+      const isSub = s.sandbox_mode === 'subdomain';
+      body = el('div', { class: 'card col' },
+        el('div', { class: 'row' }, el('strong', undefined, '当前站点: '), el('span', { class: 'mono' }, location.origin)),
+        el('div', { class: 'row' }, el('strong', undefined, '沙箱隔离模式: '),
+          el('span', { class: `badge ${isSub ? 'ok' : 'warn'}` }, isSub ? '子域名隔离模式 (推荐)' : '单域名轻量回退 (/raw/ 无 same-origin)')),
+        s.preview_domain ? el('div', { class: 'row' }, el('strong', undefined, '预览域名: '), el('span', { class: 'mono' }, s.preview_domain)) : null,
+      );
+    } else if (state.settingsTab === 'gc') {
+      const runGC = async (dryRun) => {
+        if (!dryRun && !confirm('确认执行 CAS 垃圾回收？仅清理引用归零且超过宽限期的对象。')) return;
+        state.gcBusy = true;
+        render();
+        try {
+          state.gcReport = await api('/api/v1/admin/gc', {
+            method: 'POST',
+            body: { dry_run: dryRun, grace_period_seconds: 86400 },
+          });
+          showToast(dryRun ? '预估完成' : '垃圾回收完成');
+        } catch (e) { showToast(e.message); }
+        finally { state.gcBusy = false; render(); }
+      };
+      const dryBtn = el('button', { class: 'btn btn-sm', type: 'button', disabled: state.gcBusy }, '预估可回收对象 (Dry-Run)');
+      dryBtn.addEventListener('click', () => void runGC(true));
+      const execBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: state.gcBusy }, '执行垃圾回收 (GC)');
+      execBtn.addEventListener('click', () => void runGC(false));
+
+      body = el('div', { class: 'card col' },
+        el('div', { class: 'muted' }, '清理引用计数归零且超过 24 小时宽限期的孤儿 Blob 对象，释放磁盘空间。'),
+        el('div', { class: 'row' }, dryBtn, execBtn),
+        state.gcReport
+          ? el('pre', { class: 'code-view' }, JSON.stringify(state.gcReport, null, 2))
+          : null,
+      );
+    } else {
+      body = el('div', { class: 'card table-wrap' },
+        state.auditLogs.length
+          ? el('table', undefined,
+              el('thead', undefined, el('tr', undefined,
+                el('th', undefined, '时间'),
+                el('th', undefined, '动作'),
+                el('th', undefined, '操作者'),
+                el('th', undefined, '对象'),
+                el('th', undefined, '摘要'),
+              )),
+              el('tbody', undefined,
+                ...state.auditLogs.map((a) => el('tr', undefined,
+                  el('td', { class: 'muted' }, formatTime(a.created_at)),
+                  el('td', { class: 'mono' }, a.action),
+                  el('td', { class: 'muted' }, a.actor),
+                  el('td', { class: 'mono' }, `${a.target_type}:${a.target_id || ''}`),
+                  el('td', { class: 'mono muted' }, a.detail_json || ''),
+                )),
+              ),
+            )
+          : el('div', { class: 'empty' }, '暂无审计日志'),
+      );
+    }
+
+    return el('main', { class: 'container' },
+      el('div', { class: 'page-head' }, el('h1', { class: 'page-title' }, '系统设置')),
+      tabs, body,
+    );
+  }
+
+  // ===== LOCAL MODE =====
+  function pushLocalLog(line) {
+    const ts = new Date().toTimeString().slice(0, 8);
+    state.localLogs.push(`[${ts}] ${line}`);
+    if (state.localLogs.length > 200) state.localLogs.shift();
+    const term = document.getElementById('ds-local-term');
+    if (term) {
+      term.textContent = state.localLogs.join('\n');
+      term.scrollTop = term.scrollHeight;
+    }
+  }
+
+  async function loadLocalProjects() {
+    try {
+      const data = await api('/api/v1/local/projects');
+      state.localProjects = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+    } catch (e) { showToast(e.message); }
+    render();
+  }
+
+  function connectLocalSSE() {
+    if (sseSource) { sseSource.close(); sseSource = null; }
+    state.localSSEStatus = 'connecting';
+    try {
+      sseSource = new EventSource('/api/v1/local/events');
+      sseSource.addEventListener('connected', () => {
+        state.localSSEStatus = 'connected';
+        render();
+      });
+      sseSource.onopen = () => {
+        state.localSSEStatus = 'connected';
+        render();
+      };
+      sseSource.onerror = () => {
+        state.localSSEStatus = 'connecting';
+        render();
+      };
+      sseSource.addEventListener('reload', (ev) => {
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          pushLocalLog(`检测到变更并触发热重载: ${(d.changed_files || []).join(', ')}`);
+        } catch { /* ignore */ }
+      });
+      sseSource.addEventListener('publish_progress', (ev) => {
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          pushLocalLog(`[${d.stage || 'publish'}] ${d.completed ?? 0}/${d.total ?? 0} ${d.current_file || ''}`);
+        } catch { /* ignore */ }
+      });
+      sseSource.addEventListener('publish_done', (ev) => {
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          pushLocalLog(`✓ 发布成功 v${d.version_num || '?'} -> ${d.latest_url || ''}`);
+          showToast('远端发布完成');
+          void loadLocalProjects();
+        } catch { /* ignore */ }
+      });
+      sseSource.addEventListener('publish_error', (ev) => {
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          pushLocalLog(`✗ 发布失败: ${d.message || d.error || 'unknown error'}`);
+        } catch { /* ignore */ }
+      });
+    } catch {
+      state.localSSEStatus = 'paused';
+    }
+  }
+
+  async function triggerLocalPublish(proj) {
+    pushLocalLog(`开始推送 ${proj.name || proj.dir_path} 到远端…`);
+    try {
+      const res = await api('/api/v1/local/publish', {
+        method: 'POST',
+        body: {
+          local_id: proj.id,
+          project_slug: proj.project_slug || undefined,
+        },
+      });
+      state.localActiveJob = res;
+      pushLocalLog(`已创建发布任务 ${res.job_id || ''}`);
+      render();
+    } catch (e) {
+      pushLocalLog(`✗ 启动发布失败: ${e.message}`);
+      showToast(e.message);
+    }
+  }
+
+  function renderLocalView() {
+    const dirIn = el('input', { class: 'input mono', type: 'text', placeholder: '输入本地原型目录绝对路径', value: state.localNewDir, style: 'flex:1;min-width:240px;' });
+    dirIn.addEventListener('input', () => { state.localNewDir = dirIn.value; });
+    const addBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, icon('plus'), '添加目录');
+    const addForm = el('form', { class: 'card row' }, dirIn, addBtn);
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.localNewDir.trim()) return;
+      try {
+        await api('/api/v1/local/projects', { method: 'POST', body: { dir_path: state.localNewDir.trim(), watch: true } });
+        state.localNewDir = '';
+        showToast('已添加本地目录');
+        await loadLocalProjects();
+      } catch (err) { showToast(err.message); }
+    });
+
+    const list = state.localProjects.length
+      ? el('div', { class: 'col' },
+          ...state.localProjects.map((p) => {
+            const pushBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, '一键推送远端');
+            pushBtn.addEventListener('click', () => void triggerLocalPublish(p));
+            return el('div', { class: 'card' },
+              el('div', { class: 'page-head' },
+                el('div', undefined,
+                  el('div', { class: 'row' },
+                    el('strong', { style: 'font-size:15px;' }, p.name || p.project_slug || p.dir_path),
+                    p.source_type ? el('span', { class: 'badge' }, p.source_type) : null,
+                    p.watching ? el('span', { class: 'badge ok' }, '监听中') : null,
+                  ),
+                  el('div', { class: 'mono muted' }, p.dir_path),
+                  el('div', { class: 'muted' }, `入口: ${p.entry_path || 'index.html'}${p.project_slug ? ` · Slug: ${p.project_slug}` : ''}`),
+                  p.last_remote_url ? el('div', { class: 'mono muted' }, `上次远端: ${p.last_remote_url}`) : null,
+                ),
+                el('div', { class: 'row' },
+                  p.preview_url
+                    ? el('a', { class: 'btn btn-sm', href: p.preview_url, target: '_blank', rel: 'noopener noreferrer' }, icon('ext'), '本地预览')
+                    : null,
+                  pushBtn,
+                ),
+              ),
+            );
+          }),
+        )
+      : el('div', { class: 'card empty' }, '暂无纳管的本地原型目录，可在上方输入路径添加。');
+
+    const logs = el('div', { class: 'card' },
+      el('strong', undefined, '实时日志流'),
+      el('pre', { id: 'ds-local-term', class: 'terminal' },
+        state.localLogs.length ? state.localLogs.join('\n') : '等待热重载或发布事件…'),
+    );
+
+    return el('main', { class: 'container' },
+      el('div', { class: 'page-head' }, el('h1', { class: 'page-title' }, '本机原型工作台')),
+      addForm,
+      list,
+      logs,
+    );
+  }
+
+  function render() {
+    if (state.mode === 'detecting') {
+      root.replaceChildren(el('div', { class: 'login-page' }, el('div', { class: 'muted' }, '正在初始化…')));
+      return;
+    }
+    if (state.mode === 'local') {
+      root.replaceChildren(renderTopbar(), renderLocalView());
+      return;
+    }
+    if (!state.authenticated) {
+      renderLogin();
+      return;
+    }
+    let main;
+    if (state.route === 'detail') main = renderProjectDetail();
+    else if (state.route === 'upload') main = renderUploadView();
+    else if (state.route === 'settings') main = renderSettingsView();
+    else main = renderProjectsView();
+    root.replaceChildren(renderTopbar(), main);
+  }
+
+  window.addEventListener('popstate', () => {
+    if (state.mode !== 'server' || !state.authenticated) return;
+    parseAdminPath();
+    if (state.route === 'detail') void loadProjectDetail(state.detailSlug);
+    else if (state.route === 'settings') void loadSettingsData();
+    else render();
+  });
+
+  async function boot() {
+    const modeMeta = document.querySelector('meta[name="devsite-mode"]');
+    const declaredMode = modeMeta ? modeMeta.content.trim().toLowerCase() : '';
+
+    if (declaredMode === 'local') {
+      state.mode = 'local';
+      connectLocalSSE();
+      await loadLocalProjects();
+      return;
+    }
+
+    if (declaredMode === 'server') {
+      state.mode = 'server';
+    } else {
+      // Auto-detect local daemon if no meta tag is provided.
+      try {
+        const res = await fetch('/api/v1/local/projects', { credentials: 'same-origin' });
+        if (res.ok) {
+          state.mode = 'local';
+          connectLocalSSE();
+          await loadLocalProjects();
+          return;
+        }
+      } catch { /* fallback to server */ }
+      state.mode = 'server';
+    }
+
+    try {
+      const s = await api('/api/v1/auth/session');
+      state.sessionInfo = s || {};
+      state.authenticated = Boolean(s && s.authenticated);
+    } catch {
+      state.authenticated = false;
+    }
+
+    if (state.authenticated) {
+      parseAdminPath();
+      if (state.route === 'detail') await loadProjectDetail(state.detailSlug);
+      else if (state.route === 'settings') await loadSettingsData();
+      else await loadProjects();
+    } else {
+      render();
+    }
+  }
+
+  void boot();
+})();
+</script>
+</body>
+</html>
