@@ -9,7 +9,7 @@ else
 BIN_EXT :=
 endif
 
-.PHONY: all build web vet test plugin-validate clean
+.PHONY: all build web vet test plugin-validate package-linux clean
 
 all: build
 
@@ -20,6 +20,9 @@ web:
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/devsite$(BIN_EXT) ./cmd/devsite
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o plugins/devsite/bin/devsite$(BIN_EXT) ./cmd/devsite
+
+package-linux:
+	pwsh -File scripts/package-linux.ps1 -Version $(VERSION)
 
 vet:
 	CGO_ENABLED=0 go vet ./...
