@@ -1,0 +1,23 @@
+# Binaries
+devsite
+devsite.exe
+plugins/devsite/bin/devsite
+plugins/devsite/bin/devsite.exe
+bin/
+dist/
+
+# Dependencies
+node_modules/
+
+# Secrets & local overrides
+.env*
+.devsite.local.json
+
+# SQLite databases & test coverage
+*.db
+*.db-wal
+*.db-shm
+coverage.out
+
+# Git worktrees
+.worktrees/
