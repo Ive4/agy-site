@@ -1,0 +1,2419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevSite — 侧栏预览发布原型</title>
+  <style>
+    :root {
+      --slate: #162120;
+      --slate-elev: #21302e;
+      --slate-hover: #273937;
+      --slate-border: #2c403e;
+      --slate-text: #edf3f2;
+      --slate-muted: #9eb3b0;
+
+      --porcelain: #f2f5f4;
+      --porcelain-stage: #e4ebe9;
+      --surface: #ffffff;
+      --surface-subtle: #f7faf9;
+      --rule: #d4dfdd;
+      --rule-strong: #b7c8c5;
+      --ink: #162120;
+      --ink-secondary: #3b4f4c;
+      --ink-muted: #5b716e;
+
+      --celadon: #0d6e63;
+      --celadon-hover: #0a5a51;
+      --celadon-soft: #e6f4f1;
+      --celadon-border: #b3dbd4;
+
+      --ochre: #b45309;
+      --ochre-soft: #fef3c7;
+      --ochre-border: #f3d280;
+      --ochre-dot: #f59e0b;
+
+      --crimson: #b42318;
+      --crimson-hover: #961b12;
+      --crimson-soft: #fef2f2;
+      --crimson-border: #f4c7c4;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --shadow-pop: 0 18px 42px rgba(22, 33, 32, 0.18), 0 2px 6px rgba(22, 33, 32, 0.08);
+      --shadow-shell: 0 24px 60px rgba(22, 33, 32, 0.16), 0 0 0 1px rgba(22, 33, 32, 0.1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    ::selection { background: var(--celadon-soft); color: var(--celadon); }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink);
+      background-color: var(--porcelain-stage);
+      background-image: radial-gradient(rgba(22, 33, 32, 0.085) 1px, transparent 1px);
+      background-size: 18px 18px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--celadon);
+      outline-offset: 2px;
+    }
+
+    /* ================= Outer Review Chrome ================= */
+    .review-bar {
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      background: rgba(242, 245, 244, 0.94);
+      border-bottom: 1px solid var(--rule);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px 10px;
+      font-size: 12px;
+    }
+
+    .review-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      margin-right: 4px;
+    }
+
+    .review-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--celadon-soft);
+      color: var(--celadon);
+      border: 1px solid var(--celadon-border);
+    }
+
+    .review-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: #e2eae8;
+      border: 1px solid var(--rule);
+    }
+
+    .r-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s var(--ease), color 0.14s var(--ease);
+    }
+    .r-btn:hover { color: var(--ink); }
+    .r-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(22, 33, 32, 0.1);
+    }
+
+    .r-spacer { flex: 1 1 auto; }
+
+    .r-action {
+      border: 1px solid var(--rule-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      font-weight: 550;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s var(--ease);
+    }
+    .r-action:hover {
+      color: var(--ink);
+      border-color: var(--celadon);
+      background: var(--celadon-soft);
+    }
+
+    /* ================= Stage & Wrapped Side-Pane Frame ================= */
+    .stage {
+      padding: 20px 14px 48px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .plugin-shell {
+      width: 560px;
+      max-width: 100%;
+      height: calc(100vh - 96px);
+      min-height: 600px;
+      border-radius: 12px;
+      box-shadow: var(--shadow-shell);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: visible;
+      background: var(--porcelain);
+      transition: width 0.24s var(--ease);
+    }
+
+    .plugin-shell.narrow { width: 400px; }
+    .plugin-shell.wide { width: 880px; }
+
+    /* ================= 44px Deep Kiln-Slate Browser Toolbar ================= */
+    .chrome-wrap {
+      position: relative;
+      z-index: 40;
+      overflow: visible;
+    }
+
+    .browser-bar {
+      height: 44px;
+      background: var(--slate);
+      color: var(--slate-text);
+      border-radius: 12px 12px 0 0;
+      border-bottom: 1px solid var(--slate-border);
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      position: relative;
+    }
+
+    .bar-progress {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      height: 2px;
+      background: #2dd4bf;
+      border-radius: 999px;
+      width: 0;
+      opacity: 0;
+      transition: width 0.28s var(--ease), opacity 0.18s var(--ease);
+      pointer-events: none;
+    }
+    .bar-progress.active { opacity: 1; }
+
+    .bar-left, .bar-right {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      min-width: 0;
+    }
+    .bar-left { flex: 1 1 auto; }
+    .bar-right { flex: 0 0 auto; }
+
+    .switcher-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 9px;
+      max-width: 190px;
+      min-width: 0;
+      border-radius: 7px;
+      border: 1px solid var(--slate-border);
+      background: var(--slate-elev);
+      color: var(--slate-text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 1;
+      transition: background 0.14s var(--ease), border-color 0.14s var(--ease);
+    }
+    .switcher-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      color: var(--slate-muted);
+    }
+    .switcher-btn:hover, .switcher-btn[aria-expanded="true"] {
+      background: var(--slate-hover);
+      border-color: #3f5a57;
+    }
+    .switcher-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 0 1 auto;
+    }
+
+    .s-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: #94a3b8;
+    }
+    .s-dot.live { background: #34d399; }
+    .s-dot.dirty { background: var(--ochre-dot); }
+    .s-dot.err { background: #f87171; }
+
+    .tb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 30px;
+      min-width: 28px;
+      padding: 0 6px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--slate-muted);
+      font-size: 11.5px;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s var(--ease);
+      font-variant-numeric: tabular-nums;
+    }
+    .tb-btn:hover {
+      background: var(--slate-hover);
+      color: var(--slate-text);
+    }
+    .tb-btn[aria-expanded="true"], .tb-btn.active {
+      background: var(--slate-elev);
+      color: #ffffff;
+      border-color: #3e5b58;
+    }
+    .tb-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+    .tb-btn.spinning svg { animation: spin 0.58s linear infinite; }
+
+    .tb-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--ochre-soft);
+      color: #92400e;
+      font-variant-numeric: tabular-nums;
+    }
+    .tb-ver-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #d6e4e2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Keep secondary toolbar labels compact on standard 560px and narrow 400px panes */
+    .plugin-shell:not(.wide) .tb-text { display: none; }
+    .plugin-shell.narrow .switcher-btn { max-width: 126px; padding: 0 7px; }
+    .plugin-shell.narrow .btn-pub { padding: 0 9px; font-size: 11.5px; }
+    .plugin-shell.narrow .tb-btn { min-width: 26px; padding: 0 4px; }
+    .plugin-shell.narrow .btn-reload { display: none; }
+    .plugin-shell.narrow .tb-ver-label { display: none; }
+
+    /* Live hot-reload pulse pill inside preview canvas */
+    .hr-toast {
+      position: sticky;
+      top: 10px;
+      align-self: flex-end;
+      margin: 0 12px -28px 0;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(22, 33, 32, 0.9);
+      color: #d6f5f0;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      z-index: 18;
+      box-shadow: 0 4px 12px rgba(22, 33, 32, 0.2);
+      animation: popIn 0.18s var(--ease);
+      font-variant-numeric: tabular-nums;
+    }
+    .hr-toast i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      display: block;
+    }
+
+    .bar-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--slate-border);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .btn-pub {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 0;
+      background: var(--celadon);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s var(--ease), transform 0.12s var(--ease);
+    }
+    .btn-pub:hover:not(:disabled) { background: var(--celadon-hover); }
+    .btn-pub:disabled { opacity: 0.65; cursor: progress; }
+    .btn-pub .dirty-pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fcd34d;
+      flex-shrink: 0;
+    }
+
+    .btn-synced {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid #2d6a62;
+      background: rgba(13, 110, 99, 0.28);
+      color: #d6f5f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transition: background 0.14s var(--ease);
+    }
+    .btn-synced:hover { background: rgba(13, 110, 99, 0.44); }
+    .btn-synced svg { width: 13px; height: 13px; color: #5eead4; }
+
+    /* ================= Floating Popovers (never clipped) ================= */
+    .popover {
+      position: absolute;
+      top: calc(100% + 7px);
+      width: 312px;
+      max-width: calc(100% - 16px);
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--rule-strong);
+      border-radius: 11px;
+      box-shadow: var(--shadow-pop);
+      padding: 12px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: popIn 0.16s var(--ease);
+    }
+    .popover.left { left: 8px; }
+    .popover.right { right: 8px; }
+    .popover.wide { width: 336px; }
+
+    .pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .pop-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .pop-div {
+      height: 1px;
+      background: var(--rule);
+    }
+
+    /* Switcher List */
+    .proto-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .proto-opt {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      padding: 9px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s var(--ease);
+    }
+    .proto-opt:hover {
+      border-color: var(--celadon-border);
+      background: var(--celadon-soft);
+    }
+    .proto-opt.current {
+      border-color: var(--celadon);
+      background: var(--celadon-soft);
+    }
+    .proto-opt-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .proto-opt-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge.live {
+      background: var(--celadon-soft);
+      color: var(--celadon);
+      border-color: var(--celadon-border);
+    }
+    .badge.dirty {
+      background: var(--ochre-soft);
+      color: #92400e;
+      border-color: var(--ochre-border);
+    }
+    .badge.draft {
+      background: #eef2f1;
+      color: var(--ink-secondary);
+      border-color: var(--rule);
+    }
+
+    /* Buttons & Inputs inside Popovers */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--rule-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s var(--ease);
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--surface-subtle);
+      border-color: var(--ink-muted);
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+    .btn-primary {
+      background: var(--celadon);
+      border-color: var(--celadon);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--celadon-hover);
+      border-color: var(--celadon-hover);
+    }
+    .btn-danger {
+      background: var(--crimson);
+      border-color: var(--crimson);
+      color: #ffffff;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--crimson-hover);
+      border-color: var(--crimson-hover);
+    }
+    .btn-danger-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--crimson);
+    }
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+    }
+    .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+    .btn-block { width: 100%; }
+    .btn-link {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      color: var(--celadon);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-link:hover { text-decoration: underline; }
+
+    .input, .select {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--rule-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.14s var(--ease), background 0.14s var(--ease);
+    }
+    .input.mono { font-family: var(--font-mono); font-size: 12px; }
+    .input:focus, .select:focus {
+      border-color: var(--celadon);
+      background: var(--surface);
+      box-shadow: 0 0 0 2px var(--celadon-soft);
+    }
+
+    .row { display: flex; align-items: center; gap: 6px; }
+    .row-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .spacer { flex: 1 1 auto; }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-lbl {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .msg {
+      padding: 7px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      border: 1px solid var(--rule);
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+    }
+    .msg.ok {
+      background: var(--celadon-soft);
+      border-color: var(--celadon-border);
+      color: var(--celadon);
+    }
+    .msg.err {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson);
+    }
+    .msg.warn {
+      background: var(--ochre-soft);
+      border-color: var(--ochre-border);
+      color: #92400e;
+    }
+
+    /* Share Popover */
+    .qr-grid {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 10px;
+      border-radius: 9px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--rule);
+    }
+    .qr-svg {
+      width: 84px;
+      height: 84px;
+      padding: 5px;
+      background: #ffffff;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .url-display {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink);
+      word-break: break-all;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    /* Switch toggle */
+    .switch-btn {
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      border: 0;
+      padding: 2px;
+      background: #b7c8c5;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.16s var(--ease);
+      flex-shrink: 0;
+    }
+    .switch-btn.on { background: var(--celadon); }
+    .switch-btn::after {
+      content: "";
+      display: block;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.16s var(--ease);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .switch-btn.on::after { transform: translateX(15px); }
+
+    /* Versions List */
+    .ver-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .ver-item {
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+      transition: all 0.14s var(--ease);
+    }
+    .ver-item:hover {
+      border-color: var(--celadon-border);
+      background: var(--celadon-soft);
+    }
+    .ver-item.previewing {
+      border-color: var(--ochre);
+      background: var(--ochre-soft);
+    }
+    .ver-item.current {
+      border-color: var(--celadon-border);
+      background: var(--celadon-soft);
+    }
+    .ver-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Comments List */
+    .seg {
+      display: inline-flex;
+      background: var(--porcelain);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(22, 33, 32, 0.08);
+    }
+
+    .cmt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .cmt-item {
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.14s var(--ease), background 0.14s var(--ease);
+    }
+    .cmt-item.highlight {
+      border-color: var(--ochre);
+      background: var(--ochre-soft);
+    }
+    .cmt-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .cmt-num {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--ochre);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .cmt-num.resolved { background: var(--celadon); }
+
+    /* Quick-fill pills */
+    .quick-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .q-pill {
+      border: 1px dashed var(--rule-strong);
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .q-pill:hover {
+      border-style: solid;
+      border-color: var(--celadon);
+      color: var(--celadon);
+      background: var(--celadon-soft);
+    }
+
+    /* ================= Viewport Area (~92% height) ================= */
+    .viewport-frame {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      background: var(--porcelain);
+      border-radius: 0 0 12px 12px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Slim Historical Version Banner */
+    .history-strip {
+      height: 36px;
+      padding: 0 12px;
+      background: var(--ochre-soft);
+      border-bottom: 1px solid var(--ochre-border);
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .history-strip .row { gap: 5px; }
+
+    .vp-stage {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      background: var(--porcelain);
+      transition: padding 0.22s var(--ease);
+    }
+    .vp-stage.mobile {
+      padding: 18px 14px;
+      background: var(--porcelain-stage);
+      align-items: flex-start;
+    }
+
+    .live-canvas {
+      width: 100%;
+      min-height: 100%;
+      background: #ffffff;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      transition: width 0.22s var(--ease), border-radius 0.22s var(--ease);
+    }
+    .vp-stage.mobile .live-canvas {
+      width: 375px;
+      max-width: 100%;
+      min-height: 540px;
+      border-radius: 22px;
+      border: 6px solid #1f2e2c;
+      box-shadow: 0 18px 40px rgba(22, 33, 32, 0.2);
+      overflow: hidden;
+    }
+    .live-canvas.refreshing {
+      opacity: 0.5;
+      transition: opacity 0.16s var(--ease);
+    }
+
+    /* Pin markers directly on preview canvas */
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      background: var(--ochre);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(22, 33, 32, 0.28);
+      z-index: 15;
+      transition: transform 0.14s var(--ease);
+    }
+    .pin:hover, .pin.active { transform: translate(-50%, -50%) scale(1.18); }
+    .pin.resolved { background: var(--celadon); opacity: 0.88; }
+
+    /* ================= Mock Prototype #1: Checkout ================= */
+    .ck-page {
+      flex: 1 1 auto;
+      background: #f8faf9;
+      color: #111827;
+      display: flex;
+      flex-direction: column;
+    }
+    .ck-nav {
+      padding: 12px 18px;
+      background: #ffffff;
+      border-bottom: 1px solid #e5eae8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .ck-nav-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: #5b716e;
+      font-variant-numeric: tabular-nums;
+    }
+    .ck-body {
+      padding: 20px 18px 28px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .plugin-shell.narrow .ck-body,
+    .vp-stage.mobile .ck-body {
+      grid-template-columns: 1fr;
+    }
+    .ck-h1 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      color: #111827;
+    }
+    .ck-box {
+      background: #ffffff;
+      border: 1px solid #e2e8e6;
+      border-radius: 10px;
+      padding: 13px 14px;
+      margin-bottom: 12px;
+    }
+    .ck-box h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1f2937;
+    }
+    .ck-addr { font-size: 12.5px; color: #4b5563; line-height: 1.55; }
+    .ck-pay-opt {
+      width: 100%;
+      border: 1px solid #e2e8e6;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      cursor: pointer;
+      color: #1f2937;
+      transition: all 0.14s var(--ease);
+    }
+    .ck-pay-opt.sel {
+      border-color: var(--celadon);
+      background: var(--celadon-soft);
+      color: var(--celadon);
+      font-weight: 650;
+    }
+    .ck-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      font-size: 12.5px;
+      color: #374151;
+      font-variant-numeric: tabular-nums;
+    }
+    .ck-line + .ck-line { border-top: 1px solid #f0f4f3; }
+    .ck-total {
+      font-size: 16px;
+      font-weight: 750;
+      color: #111827;
+      padding-top: 10px;
+    }
+    .ck-coupon {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px dashed #9fc5be;
+      background: #f2f9f7;
+      font-size: 11.5px;
+      color: #0d6e63;
+      margin: 8px 0 4px;
+      cursor: pointer;
+      width: 100%;
+      white-space: nowrap;
+    }
+    .ck-cta {
+      width: 100%;
+      margin-top: 12px;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 8px;
+      background: #162120;
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ck-cta.old { background: #334155; }
+    .ck-cta:hover { filter: brightness(1.1); }
+
+    /* ================= Mock Prototype #2: Onboarding ================= */
+    .ob-page {
+      flex: 1 1 auto;
+      background: linear-gradient(160deg, #f1f7f6 0%, #ffffff 55%, #f5f7f6 100%);
+      padding: 28px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ob-card {
+      width: 100%;
+      max-width: 400px;
+      background: #ffffff;
+      border: 1px solid #d7e2df;
+      border-radius: 14px;
+      padding: 22px 20px;
+      box-shadow: 0 12px 30px rgba(22, 33, 32, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ob-dots { display: flex; gap: 6px; }
+    .ob-dot { height: 5px; width: 22px; border-radius: 999px; background: #dce5e3; }
+    .ob-dot.on { background: var(--celadon); width: 34px; }
+    .ob-title { margin: 0; font-size: 19px; font-weight: 750; color: #162120; letter-spacing: -0.02em; }
+    .ob-desc { margin: 0; font-size: 13px; color: #4b5f5c; line-height: 1.55; }
+    .ob-perk {
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: #f4f8f7;
+      border: 1px solid #e1eae8;
+      font-size: 12.5px;
+      color: #1e312f;
+      font-weight: 550;
+    }
+
+    /* ================= Mock Prototype #3: Enterprise Billing ================= */
+    .bl-page {
+      flex: 1 1 auto;
+      background: #f8faf9;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .bl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .bl-sum {
+      background: #162120;
+      color: #ffffff;
+      border-radius: 11px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .bl-amount {
+      font-size: 24px;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .bl-table {
+      background: #ffffff;
+      border: 1px solid #e2e8e6;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .bl-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.7fr 0.7fr;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      align-items: center;
+      border-bottom: 1px solid #eef3f1;
+      font-variant-numeric: tabular-nums;
+    }
+    .bl-row:last-child { border-bottom: 0; }
+    .bl-row.head {
+      background: #f2f6f5;
+      color: #556b68;
+      font-weight: 650;
+      font-size: 11.5px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      background: var(--slate);
+      color: #ffffff;
+      border: 1px solid var(--slate-border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 550;
+      box-shadow: var(--shadow-pop);
+      z-index: 120;
+      pointer-events: none;
+      white-space: nowrap;
+      animation: toastUp 0.18s var(--ease);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-5px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toastUp {
+      from { opacity: 0; transform: translate(-50%, 8px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-bar" aria-label="原型评审控制栏">
+    <span class="review-label">DevSite 插件原型 <span class="review-pill">方案 A · MCP App 内嵌预览</span></span>
+
+    <div class="review-group" role="group" aria-label="侧栏宽度">
+      <button class="r-btn" data-width="narrow" type="button">窄侧栏 400px</button>
+      <button class="r-btn active" data-width="standard" type="button">标准侧栏 560px</button>
+      <button class="r-btn" data-width="wide" type="button">宽预览 880px</button>
+    </div>
+
+    <div class="review-group" role="group" aria-label="演示场景">
+      <button class="r-btn" data-scenario="unconnected" type="button">未连接（先预览再发布）</button>
+      <button class="r-btn active" data-scenario="dirty" type="button">已连接（待更新原型）</button>
+      <button class="r-btn" data-scenario="draft" type="button">未发布草稿</button>
+      <button class="r-btn" data-scenario="protected" type="button">口令保护站点</button>
+    </div>
+
+    <div class="r-spacer"></div>
+    <button class="r-action" id="btn-sim-edit" type="button">模拟本地改了一版</button>
+    <button class="r-action" id="btn-reset" type="button">重置演示</button>
+  </header>
+
+  <main class="stage">
+    <div class="plugin-shell" id="plugin-shell">
+      <div class="chrome-wrap" id="chrome-wrap"></div>
+      <div class="viewport-frame" id="viewport-frame"></div>
+    </div>
+  </main>
+
+  <div id="toast-root"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const ICONS = {
+        cube: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>`,
+        chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`,
+        desktop: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+        mobile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>`,
+        reload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+        link: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+        history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+        comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+        more: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/></svg>`,
+        check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`,
+        copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+        external: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>`,
+        lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+        close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
+      };
+
+      function seedPrototypes() {
+        return [
+          {
+            id: 'checkout',
+            title: '结账页改版',
+            lastEdited: '刚刚修改',
+            lastEditedRank: 1,
+            localRev: 1,
+            published: true,
+            dirty: true,
+            code: 'k8m2x9q4',
+            activeVersion: 4,
+            access: 'public',
+            password: '',
+            ttl: 'never',
+            versions: [
+              { num: 4, note: '新增早鸟立减券切换与支付方式选中态', time: '今天 08:42' },
+              { num: 3, note: '优化订单摘要金额字号对比', time: '昨天 17:15' },
+              { num: 2, note: '合并地址与支付方式为单列卡片', time: '12-28 14:20' },
+              { num: 1, note: '初版可交互结账原型', time: '12-26 10:05' },
+            ],
+            comments: [
+              { id: 'c1', author: '周岚', time: '今天 08:30', text: '手机小屏下建议把「立即支付」按钮固定在底部。', x: 76, y: 78, resolved: false },
+              { id: 'c2', author: '陈启', time: '昨天 19:12', text: '早鸟立减券标签对比挺清晰，可以保留在摘要区上方。', x: 72, y: 44, resolved: false },
+              { id: 'c3', author: '林默', time: '12-28 16:04', text: '收货地址字号略小，已调到 12.5px。', x: 30, y: 31, resolved: true },
+            ],
+          },
+          {
+            id: 'onboarding',
+            title: '会员中心引导',
+            lastEdited: '12 分钟前',
+            lastEditedRank: 2,
+            localRev: 1,
+            published: false,
+            dirty: false,
+            code: '',
+            activeVersion: 0,
+            access: 'public',
+            password: '',
+            ttl: 'never',
+            versions: [],
+            comments: [],
+          },
+          {
+            id: 'billing',
+            title: '企业账单看板',
+            lastEdited: '昨天',
+            lastEditedRank: 3,
+            localRev: 1,
+            published: true,
+            dirty: false,
+            code: 'r4t7p2n9',
+            activeVersion: 2,
+            access: 'password',
+            password: 'demo-8842',
+            ttl: '7d',
+            versions: [
+              { num: 2, note: '支持按月份筛选账单明细', time: '昨天 15:10' },
+              { num: 1, note: '初版企业账单概览', time: '12-27 11:30' },
+            ],
+            comments: [
+              { id: 'b1', author: '赵悦', time: '昨天 16:22', text: '已确认 12 月明细金额格式，无需修改。', x: 64, y: 58, resolved: true },
+            ],
+          },
+        ];
+      }
+
+      function createInitialState() {
+        return {
+          width: 'standard',     // 'narrow' | 'standard' | 'wide'
+          scenario: 'dirty',     // 'unconnected' | 'dirty' | 'draft' | 'protected'
+          connected: true,
+          serverUrl: 'https://proto.demo.local',
+          probeInput: 'https://proto.demo.local',
+          probeState: 'idle',    // 'idle' | 'probing' | 'online' | 'error'
+          probeError: '',
+          authMode: 'password',  // 'password' | 'token'
+          authPwd: '',
+          authToken: '',
+          authErr: '',
+          connecting: false,
+          pendingPublishAfterConnect: false,
+
+          prototypes: seedPrototypes(),
+          activeId: 'checkout',
+          viewport: 'desktop',   // 'desktop' | 'mobile'
+          refreshing: false,
+          previewVersion: null,  // null => latest local, number => historical snapshot
+
+          openPopover: null,     // null | 'switcher' | 'share' | 'versions' | 'comments' | 'server'
+          commentFilter: 'open', // 'open' | 'all'
+          highlightCommentId: null,
+          accessDraft: null,     // { enabled, password, ttl }
+
+          publishing: false,
+          publishPct: 0,
+          disconnectConfirm: false,
+          deleteConfirm: false,
+          hotReloadNotice: '',
+
+          // Live mock prototype interactive states
+          ckPay: 'wechat',
+          ckCoupon: true,
+          obStep: 0,
+          blMonth: 'all',
+        };
+      }
+
+      let state = createInitialState();
+      let toastTimer = null;
+
+      function esc(val) {
+        return String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function hostOf(url) {
+        try { return new URL(url).host; } catch { return String(url || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'devsite'; }
+      }
+
+      function normalizeUrl(raw) {
+        const s = String(raw || '').trim().replace(/\/+$/, '');
+        if (!s) return '';
+        return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+      }
+
+      function randomCode() {
+        const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let out = '';
+        for (let i = 0; i < 8; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+        return out;
+      }
+
+      function randomPassword() {
+        const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let out = '';
+        for (let i = 0; i < 8; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+        return out;
+      }
+
+      function currentProto() {
+        return state.prototypes.find((p) => p.id === state.activeId) || state.prototypes[0];
+      }
+
+      function siteUrl(proto) {
+        return `${normalizeUrl(state.serverUrl)}/s/${proto.code}`;
+      }
+
+      function siteShortUrl(proto) {
+        return `${hostOf(state.serverUrl)}/s/${proto.code}`;
+      }
+
+      function openCommentsCount(proto) {
+        return proto.comments.filter((c) => !c.resolved).length;
+      }
+
+      function ttlText(ttl) {
+        return ({ '24h': '24小时', '7d': '7天', '30d': '30天', never: '永久有效' })[ttl] || '永久有效';
+      }
+
+      function showToast(text) {
+        const root = document.getElementById('toast-root');
+        root.innerHTML = `<div class="toast" role="status">${esc(text)}</div>`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { root.innerHTML = ''; }, 2200);
+      }
+
+      async function copyText(text, label) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+        } catch { /* demo fallback */ }
+        showToast(label);
+      }
+
+      function buildQR(seed) {
+        let h = 2166136261;
+        for (let i = 0; i < seed.length; i++) {
+          h ^= seed.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        const cells = [];
+        const size = 11;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const inCorner =
+              (x < 3 && y < 3) || (x >= size - 3 && y < 3) || (x < 3 && y >= size - 3);
+            if (inCorner) continue;
+            h ^= (x * 31 + y * 17);
+            h = Math.imul(h, 16777619);
+            if ((h >>> 0) % 3 !== 0) {
+              cells.push(`<rect x="${x + 1}" y="${y + 1}" width="0.92" height="0.92" rx="0.1"/>`);
+            }
+          }
+        }
+        return `<svg class="qr-svg" viewBox="0 0 13 13" fill="#162120" aria-label="站点二维码">
+          <rect x="1" y="1" width="3" height="3" rx="0.3"/><rect x="1.6" y="1.6" width="1.8" height="1.8" fill="#fff"/><rect x="2" y="2" width="1" height="1"/>
+          <rect x="9" y="1" width="3" height="3" rx="0.3"/><rect x="9.6" y="1.6" width="1.8" height="1.8" fill="#fff"/><rect x="10" y="2" width="1" height="1"/>
+          <rect x="1" y="9" width="3" height="3" rx="0.3"/><rect x="1.6" y="9.6" width="1.8" height="1.8" fill="#fff"/><rect x="2" y="10" width="1" height="1"/>
+          ${cells.join('')}
+        </svg>`;
+      }
+
+      function syncAccessDraft() {
+        const p = currentProto();
+        state.accessDraft = {
+          enabled: p.access === 'password',
+          password: p.password || randomPassword(),
+          ttl: p.ttl || '7d',
+        };
+      }
+
+      function runPublish() {
+        const p = currentProto();
+        if (!state.connected) {
+          state.pendingPublishAfterConnect = true;
+          state.openPopover = 'server';
+          state.probeInput = state.serverUrl || 'https://proto.demo.local';
+          state.probeState = 'idle';
+          state.probeError = '';
+          state.authErr = '';
+          render();
+          showToast('先连接 DevSite 服务，连接后将自动完成发布');
+          return;
+        }
+        if (state.publishing) return;
+        state.openPopover = null;
+        state.publishing = true;
+        state.publishPct = 32;
+        state.previewVersion = null;
+        renderChrome();
+
+        setTimeout(() => { state.publishPct = 76; renderChrome(); }, 280);
+        setTimeout(() => { state.publishPct = 100; renderChrome(); }, 580);
+        setTimeout(() => {
+          const isFirst = !p.published;
+          if (isFirst) {
+            p.published = true;
+            p.code = randomCode();
+            p.activeVersion = 1;
+            p.versions = [{ num: 1, note: '首次发布为在线站点', time: '刚刚' }];
+            p.access = 'public';
+            p.password = '';
+            p.ttl = 'never';
+          } else {
+            const next = Math.max(...p.versions.map((v) => v.num)) + 1;
+            p.activeVersion = next;
+            p.versions.unshift({ num: next, note: '同步本地最新改动', time: '刚刚' });
+          }
+          p.dirty = false;
+          state.publishing = false;
+          state.publishPct = 0;
+          syncAccessDraft();
+          state.openPopover = 'share';
+          showToast(isFirst ? `已发布为随机站点 /s/${p.code}` : `已更新线上站点至 v${p.activeVersion}`);
+          render();
+        }, 780);
+      }
+
+      function applyScenario(kind) {
+        state.scenario = kind;
+        state.openPopover = null;
+        state.previewVersion = null;
+        state.disconnectConfirm = false;
+        state.deleteConfirm = false;
+        state.pendingPublishAfterConnect = false;
+        state.highlightCommentId = null;
+
+        if (kind === 'unconnected') {
+          state.connected = false;
+          state.activeId = 'onboarding';
+          state.probeState = 'idle';
+          state.probeError = '';
+          state.authErr = '';
+        } else if (kind === 'dirty') {
+          state.connected = true;
+          state.activeId = 'checkout';
+          const p = currentProto();
+          if (p.published) p.dirty = true;
+        } else if (kind === 'draft') {
+          state.connected = true;
+          state.activeId = 'onboarding';
+          const p = currentProto();
+          p.published = false;
+          p.dirty = false;
+          p.versions = [];
+          p.code = '';
+        } else if (kind === 'protected') {
+          state.connected = true;
+          state.activeId = 'billing';
+        }
+        render();
+      }
+
+      function runProbe() {
+        const norm = normalizeUrl(state.probeInput);
+        state.probeInput = norm;
+        state.authErr = '';
+        if (!norm || !norm.includes('.')) {
+          state.probeState = 'error';
+          state.probeError = '请输入有效的 DevSite 服务端地址。';
+          renderChrome();
+          return;
+        }
+        state.probeState = 'probing';
+        state.probeError = '';
+        renderChrome();
+
+        setTimeout(() => {
+          if (norm.toLowerCase().includes('bad')) {
+            state.probeState = 'error';
+            state.probeError = '无法连接到该地址，请确认服务已启动且网络可达。';
+          } else {
+            state.probeState = 'online';
+            state.serverUrl = norm;
+          }
+          renderChrome();
+        }, 320);
+      }
+
+      function submitAuth() {
+        state.authErr = '';
+        if (state.authMode === 'password') {
+          if (!state.authPwd.trim()) {
+            state.authErr = '请输入管理员密码（演示输入任意字符，输入 wrong 测试错误）。';
+            renderChrome();
+            return;
+          }
+          if (state.authPwd.trim().toLowerCase() === 'wrong') {
+            state.authErr = '密码不正确，请重试。';
+            renderChrome();
+            return;
+          }
+        } else {
+          if (!state.authToken.trim() || state.authToken.toLowerCase().includes('bad')) {
+            state.authErr = '请输入有效的 API Token。';
+            renderChrome();
+            return;
+          }
+        }
+
+        state.connecting = true;
+        renderChrome();
+        setTimeout(() => {
+          state.connecting = false;
+          state.connected = true;
+          state.authPwd = '';
+          state.authToken = '';
+          showToast(`已连接 ${hostOf(state.serverUrl)}`);
+          if (state.pendingPublishAfterConnect) {
+            state.pendingPublishAfterConnect = false;
+            runPublish();
+          } else {
+            state.openPopover = null;
+            render();
+          }
+        }, 320);
+      }
+
+      // ================= Popover Renderers =================
+      function renderSwitcherPopover() {
+        const p = currentProto();
+        const sorted = [...state.prototypes].sort((a, b) => (a.lastEditedRank || 99) - (b.lastEditedRank || 99));
+        return `
+          <div class="popover left" role="dialog" aria-label="切换本地原型">
+            <div class="pop-head">
+              <span>自动发现的本地原型</span>
+              <span class="pop-sub">按最近修改排序</span>
+            </div>
+            <div class="proto-list">
+              ${sorted.map((item) => {
+                const badge = !item.published
+                  ? `<span class="badge draft">未发布</span>`
+                  : item.dirty
+                    ? `<span class="badge dirty">待更新</span>`
+                    : `<span class="badge live">v${item.activeVersion} 已同步</span>`;
+                const sub = item.published
+                  ? `<span>${esc(hostOf(state.serverUrl))}/s/${esc(item.code)}</span>`
+                  : `<span>本地草稿 · 点击预览</span>`;
+                const recency = item.lastEdited || '刚刚修改';
+                return `
+                  <button class="proto-opt ${item.id === p.id ? 'current' : ''}" data-act="pick-proto" data-id="${esc(item.id)}" type="button">
+                    <div class="proto-opt-top">
+                      <span>${esc(item.title)}</span>
+                      ${badge}
+                    </div>
+                    <div class="proto-opt-meta">
+                      ${sub}
+                      <span>${esc(recency)}${item.access === 'password' ? ' · 口令' : ''}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSharePopover() {
+        const p = currentProto();
+        if (!state.accessDraft) syncAccessDraft();
+        const draft = state.accessDraft;
+        const fullUrl = siteUrl(p);
+        const shortUrl = siteShortUrl(p);
+
+        return `
+          <div class="popover right wide" role="dialog" aria-label="分享与访问口令">
+            <div class="pop-head">
+              <span>分享站点</span>
+              <span class="badge live">自动随机地址</span>
+            </div>
+            <div class="qr-grid">
+              ${buildQR(fullUrl)}
+              <div style="min-width:0;display:flex;flex-direction:column;gap:6px;flex:1">
+                <div class="url-display">${esc(shortUrl)}</div>
+                <div class="pop-sub">手机扫码立即预览 · 避免重名冲突</div>
+                <div class="row">
+                  <button class="btn btn-primary btn-sm" data-act="copy-url" type="button">${ICONS.copy}<span>复制链接</span></button>
+                  <button class="btn btn-sm" data-act="open-ext" type="button">${ICONS.external}<span>新窗口</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="pop-div"></div>
+            <div class="row" style="justify-content:space-between">
+              <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px">
+                ${ICONS.lock}<span>访问口令保护</span>
+              </div>
+              <button class="switch-btn ${draft.enabled ? 'on' : ''}" data-act="toggle-pwd-switch" type="button" role="switch" aria-checked="${draft.enabled}" aria-label="切换访问口令保护"></button>
+            </div>
+            ${draft.enabled ? `
+              <div class="field">
+                <div class="field-lbl">
+                  <span>访问口令</span>
+                  <button class="btn-link" data-act="regen-pwd" type="button">换一个</button>
+                </div>
+                <div class="row">
+                  <input class="input mono" id="share-pwd-input" type="text" value="${esc(draft.password)}" />
+                  <button class="btn btn-sm" data-act="copy-pwd" type="button">复制</button>
+                </div>
+              </div>
+              <div class="row" style="justify-content:space-between">
+                <span class="pop-sub">有效期</span>
+                <select class="select" id="share-ttl-select" style="width:110px;padding:4px 7px;font-size:12px">
+                  <option value="24h" ${draft.ttl === '24h' ? 'selected' : ''}>24小时</option>
+                  <option value="7d" ${draft.ttl === '7d' ? 'selected' : ''}>7天</option>
+                  <option value="30d" ${draft.ttl === '30d' ? 'selected' : ''}>30天</option>
+                  <option value="never" ${draft.ttl === 'never' ? 'selected' : ''}>永久有效</option>
+                </select>
+              </div>
+              <div class="row">
+                <button class="btn btn-primary btn-sm" style="flex:1" data-act="save-access" type="button">保存口令设置</button>
+                <button class="btn btn-sm" data-act="copy-url-pwd" type="button">复制链接 + 口令</button>
+              </div>
+            ` : `
+              <div class="pop-sub">当前任何拿到随机链接的人均可直接访问。</div>
+              ${p.access === 'password' ? `<button class="btn btn-primary btn-sm btn-block" data-act="save-access" type="button">确认关闭口令保护</button>` : ''}
+            `}
+          </div>
+        `;
+      }
+
+      function renderVersionsPopover() {
+        const p = currentProto();
+        return `
+          <div class="popover right" role="dialog" aria-label="版本历史">
+            <div class="pop-head">
+              <span>版本历史</span>
+              <span class="pop-sub">点击可在左侧预览历史版</span>
+            </div>
+            <div class="ver-list">
+              ${p.versions.map((v) => {
+                const isCur = v.num === p.activeVersion;
+                const isPv = state.previewVersion === v.num;
+                return `
+                  <div class="ver-item ${isPv ? 'previewing' : isCur ? 'current' : ''}" data-act="preview-ver" data-ver="${v.num}">
+                    <div class="ver-top">
+                      <strong style="font-size:12.5px">v${v.num}</strong>
+                      ${isCur ? `<span class="badge live">当前线上</span>` : ''}
+                      ${isPv ? `<span class="badge dirty">预览中</span>` : ''}
+                      <span class="spacer"></span>
+                      ${!isCur ? `<button class="btn btn-sm" data-act="rollback-ver" data-ver="${v.num}" type="button">回滚</button>` : `<span class="pop-sub">${esc(v.time)}</span>`}
+                    </div>
+                    <div style="font-size:12px;color:var(--ink-secondary)">${esc(v.note)}</div>
+                    ${!isCur ? `<div class="pop-sub">${esc(v.time)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderCommentsPopover() {
+        const p = currentProto();
+        const filtered = p.comments.filter((c) => state.commentFilter === 'all' || !c.resolved);
+        const openCount = openCommentsCount(p);
+
+        return `
+          <div class="popover right wide" role="dialog" aria-label="访客批注">
+            <div class="pop-head">
+              <span>访客批注</span>
+              <div class="seg" role="group" aria-label="批注筛选">
+                <button class="${state.commentFilter === 'open' ? 'active' : ''}" data-act="cmt-filter" data-val="open" type="button">待处理 (${openCount})</button>
+                <button class="${state.commentFilter === 'all' ? 'active' : ''}" data-act="cmt-filter" data-val="all" type="button">全部 (${p.comments.length})</button>
+              </div>
+            </div>
+            <div class="cmt-list">
+              ${filtered.length ? filtered.map((c) => {
+                const idx = p.comments.indexOf(c) + 1;
+                return `
+                  <div class="cmt-item ${state.highlightCommentId === c.id ? 'highlight' : ''}">
+                    <div class="cmt-head">
+                      <span class="cmt-num ${c.resolved ? 'resolved' : ''}">${idx}</span>
+                      <strong style="color:var(--ink)">${esc(c.author)}</strong>
+                      <span class="spacer"></span>
+                      <span>${esc(c.time)}</span>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--ink)">${esc(c.text)}</div>
+                    <div class="row">
+                      <button class="btn btn-sm" data-act="toggle-cmt" data-cid="${esc(c.id)}" type="button">${c.resolved ? '重新打开' : '标为已解决'}</button>
+                      ${!c.resolved ? `<button class="btn btn-primary btn-sm" data-act="send-cmt-ai" data-cid="${esc(c.id)}" type="button">发给 AI 修改</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('') : `<div class="msg">当前没有待处理的访客批注。</div>`}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderServerPopover() {
+        const p = currentProto();
+        if (!state.connected) {
+          const probing = state.probeState === 'probing';
+          const online = state.probeState === 'online';
+          return `
+            <div class="popover right wide" role="dialog" aria-label="连接 DevSite 服务端">
+              <div class="pop-head">
+                <span>连接 DevSite 服务端</span>
+                ${state.pendingPublishAfterConnect ? `<span class="badge dirty">连接后自动发布</span>` : ''}
+              </div>
+              <div class="field">
+                <label class="field-lbl" for="srv-url-input">服务端地址</label>
+                <div class="row">
+                  <input class="input mono" id="srv-url-input" type="text" placeholder="https://proto.example.com" value="${esc(state.probeInput)}" ${probing ? 'disabled' : ''} />
+                  <button class="btn ${online ? '' : 'btn-primary'}" data-act="probe-srv" type="button" ${probing ? 'disabled' : ''}>${probing ? '检测中' : '检测'}</button>
+                </div>
+                <div class="quick-row">
+                  <span>演示：</span>
+                  <button class="q-pill" data-act="fill-srv" data-url="https://proto.demo.local" type="button">proto.demo.local</button>
+                  <button class="q-pill" data-act="fill-srv" data-url="https://bad.local" type="button">bad.local</button>
+                </div>
+              </div>
+              ${state.probeState === 'error' ? `<div class="msg err">${esc(state.probeError)}</div>` : ''}
+              ${online ? `
+                <div class="msg ok">服务在线 · ${esc(hostOf(state.serverUrl))}</div>
+                <div class="field">
+                  <div class="field-lbl">
+                    <span>${state.authMode === 'password' ? '管理员密码' : 'API Token'}</span>
+                    <button class="btn-link" data-act="toggle-auth-mode" type="button">${state.authMode === 'password' ? '改用已有 Token' : '改用管理员密码'}</button>
+                  </div>
+                  ${state.authMode === 'password'
+                    ? `<input class="input" id="srv-pwd-input" type="password" placeholder="输入密码（wrong 测试错误）" value="${esc(state.authPwd)}" />`
+                    : `<input class="input mono" id="srv-tok-input" type="password" placeholder="dsk_xxxxxxxx" value="${esc(state.authToken)}" />`
+                  }
+                  <span class="pop-sub">仅需验证一次，插件会自动记住凭证并免密直连。</span>
+                </div>
+                ${state.authErr ? `<div class="msg err">${esc(state.authErr)}</div>` : ''}
+                <button class="btn btn-primary btn-block" data-act="submit-auth" type="button" ${state.connecting ? 'disabled' : ''}>${state.connecting ? '正在连接…' : (state.pendingPublishAfterConnect ? '连接并立即发布' : '连接')}</button>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="popover right" role="dialog" aria-label="服务端与站点设置">
+            <div class="pop-head">
+              <span>${esc(hostOf(state.serverUrl))}</span>
+              <span class="badge live">已连接</span>
+            </div>
+            <div class="pop-sub">已自动记住凭证，下次打开免登直连。</div>
+            <div class="row-wrap">
+              <button class="btn btn-sm" data-act="switch-srv" type="button">切换服务端</button>
+              ${state.disconnectConfirm ? `
+                <button class="btn btn-danger btn-sm" data-act="confirm-disconnect" type="button">确认断开</button>
+                <button class="btn btn-sm" data-act="cancel-disconnect" type="button">取消</button>
+              ` : `
+                <button class="btn btn-danger-ghost btn-sm" data-act="ask-disconnect" type="button">断开连接</button>
+              `}
+            </div>
+            ${p.published ? `
+              <div class="pop-div"></div>
+              <div class="field">
+                <div class="field-lbl"><span>当前站点管理</span><span class="pop-sub">${esc(p.title)}</span></div>
+                ${state.deleteConfirm ? `
+                  <div class="msg err" style="display:flex;flex-direction:column;gap:7px">
+                    <span>下线后随机链接将立即失效，本地原型仍会保留。</span>
+                    <div class="row">
+                      <button class="btn btn-danger btn-sm" data-act="confirm-delete" type="button">确认下线删除</button>
+                      <button class="btn btn-sm" data-act="cancel-delete" type="button">取消</button>
+                    </div>
+                  </div>
+                ` : `
+                  <button class="btn btn-danger-ghost btn-sm" style="justify-content:flex-start" data-act="ask-delete" type="button">下线并删除此站点</button>
+                `}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // ================= Chrome Render =================
+      function renderChrome() {
+        const p = currentProto();
+        const wrap = document.getElementById('chrome-wrap');
+        const dotClass = !p.published ? '' : (p.dirty ? 'dirty' : 'live');
+        const openCmts = openCommentsCount(p);
+
+        let primaryHTML = '';
+        if (state.publishing) {
+          primaryHTML = `<button class="btn-pub" disabled type="button">${p.published ? '更新中…' : '发布中…'}</button>`;
+        } else if (!p.published) {
+          primaryHTML = `<button class="btn-pub" data-act="publish" type="button">发布为站点</button>`;
+        } else if (p.dirty) {
+          primaryHTML = `<button class="btn-pub" data-act="publish" type="button"><span class="dirty-pip"></span>更新站点</button>`;
+        } else {
+          primaryHTML = `<button class="btn-synced" data-act="toggle-pop" data-pop="share" type="button">${ICONS.check}<span>已同步 v${p.activeVersion}</span></button>`;
+        }
+
+        let popoverHTML = '';
+        if (state.openPopover === 'switcher') popoverHTML = renderSwitcherPopover();
+        else if (state.openPopover === 'share' && p.published) popoverHTML = renderSharePopover();
+        else if (state.openPopover === 'versions' && p.published) popoverHTML = renderVersionsPopover();
+        else if (state.openPopover === 'comments' && p.published) popoverHTML = renderCommentsPopover();
+        else if (state.openPopover === 'server') popoverHTML = renderServerPopover();
+
+        wrap.innerHTML = `
+          <div class="browser-bar">
+            <div class="bar-left">
+              <button class="switcher-btn" data-act="toggle-pop" data-pop="switcher" type="button" aria-expanded="${state.openPopover === 'switcher'}" title="切换自动发现的本地原型">
+                <span class="s-dot ${dotClass}"></span>
+                <span class="switcher-title">${esc(p.title)}</span>
+                ${ICONS.chevron}
+              </button>
+              <button class="tb-btn ${state.viewport === 'mobile' ? 'active' : ''}" data-act="toggle-vp" type="button" title="${state.viewport === 'mobile' ? '切换桌面视口' : '切换手机视口'}" aria-label="切换桌面或手机视口">
+                ${state.viewport === 'mobile' ? ICONS.mobile : ICONS.desktop}
+              </button>
+              <button class="tb-btn btn-reload ${state.refreshing ? 'spinning' : ''}" data-act="reload" type="button" title="刷新预览" aria-label="刷新预览">
+                ${ICONS.reload}
+              </button>
+            </div>
+
+            <div class="bar-right">
+              ${primaryHTML}
+              ${p.published ? `
+                <div class="bar-sep"></div>
+                <button class="tb-btn" data-act="toggle-pop" data-pop="share" type="button" aria-expanded="${state.openPopover === 'share'}" title="分享链接与口令" aria-label="分享链接与口令">
+                  ${ICONS.link}<span class="tb-text">分享</span>
+                </button>
+                <button class="tb-btn" data-act="toggle-pop" data-pop="versions" type="button" aria-expanded="${state.openPopover === 'versions'}" title="版本历史" aria-label="版本历史">
+                  ${ICONS.history}<span class="tb-ver-label">v${p.activeVersion}</span>
+                </button>
+                <button class="tb-btn" data-act="toggle-pop" data-pop="comments" type="button" aria-expanded="${state.openPopover === 'comments'}" title="访客批注" aria-label="访客批注">
+                  ${ICONS.comment}${openCmts > 0 ? `<span class="tb-count">${openCmts}</span>` : `<span class="tb-text">批注</span>`}
+                </button>
+              ` : ''}
+              <button class="tb-btn" data-act="toggle-pop" data-pop="server" type="button" aria-expanded="${state.openPopover === 'server'}" title="${state.connected ? `已连接 ${hostOf(state.serverUrl)}` : '未连接 DevSite 服务端'}" aria-label="服务端与更多设置">
+                <span class="s-dot ${state.connected ? 'live' : 'err'}"></span>
+                ${ICONS.more}
+              </button>
+            </div>
+            <div class="bar-progress ${state.publishing ? 'active' : ''}" style="width:${state.publishPct}%"></div>
+          </div>
+          ${popoverHTML}
+        `;
+      }
+
+      // ================= Live Interactive Prototype Renderers =================
+      function renderCheckoutPrototype(ver) {
+        const isOldV1 = ver === 1;
+        const isOldV2 = ver === 2;
+        const hasCoupon = ver === null || ver >= 4;
+        const base = 599;
+        const discount = (hasCoupon && state.ckCoupon) ? 120 : 0;
+        const total = base - discount;
+        const payLabel = state.ckPay === 'wechat' ? '微信快捷支付' : state.ckPay === 'alipay' ? '支付宝' : '企业对公转账';
+
+        return `
+          <div class="ck-page">
+            <div class="ck-nav">
+              <span>云协作商店 · 结算</span>
+              <span class="ck-nav-tag">${ver ? `历史快照 v${ver}` : '本地实时预览'}</span>
+            </div>
+            <div class="ck-body">
+              <div>
+                <h1 class="ck-h1">${isOldV1 ? '填写订单信息' : '确认订单并支付'}</h1>
+                <div class="ck-box">
+                  <h3>收货地址</h3>
+                  <div class="ck-addr">上海市静安区南京西路 1266 号 · 林默 · 138****4021</div>
+                </div>
+                <div class="ck-box">
+                  <h3>支付方式</h3>
+                  ${['wechat', 'alipay', 'corp'].map((k) => {
+                    const label = k === 'wechat' ? '微信快捷支付' : k === 'alipay' ? '支付宝' : '企业对公转账';
+                    const sel = state.ckPay === k;
+                    return `<button class="ck-pay-opt ${sel ? 'sel' : ''}" data-mock="ck-pay" data-val="${k}" type="button">
+                      <span>${label}</span>
+                      <span>${sel ? '已选中' : '选择'}</span>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>
+              <div>
+                <div class="ck-box">
+                  <h3>订单摘要</h3>
+                  <div class="ck-line"><span>年度协作版 × 1</span><span>¥ 599.00</span></div>
+                  ${hasCoupon ? `
+                    <button class="ck-coupon" data-mock="ck-coupon" type="button">
+                      <span>早鸟立减券 (-¥120)</span>
+                      <strong>${state.ckCoupon ? '已使用' : '点击抵扣'}</strong>
+                    </button>
+                  ` : isOldV2 ? `<div class="ck-line"><span>优惠券</span><span style="color:#6b7280">该版本暂未接入</span></div>` : ''}
+                  <div class="ck-line ck-total"><span>应付总额</span><span>¥ ${total}.00</span></div>
+                  <button class="ck-cta ${isOldV1 || isOldV2 ? 'old' : ''}" data-mock="ck-submit" type="button">
+                    ${payLabel} ¥ ${total}.00
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderOnboardingPrototype() {
+        const steps = [
+          {
+            title: '欢迎来到会员中心',
+            desc: '一站式管理团队席位、账单发票与协作权限，开箱即可邀请同事加入。',
+            perk: '赠送 14 天高级协作试用额度，随时可调整方案',
+          },
+          {
+            title: '配置默认审批流',
+            desc: '为原型评审与发布设置清晰的责任人，确保每次迭代都有记录可查。',
+            perk: '支持飞书 / 企业微信通知实时同步批注进度',
+          },
+          {
+            title: '一切准备就绪',
+            desc: '点击完成即可进入全新工作台，立刻开始你的第一个协作项目。',
+            perk: '可随时在右上角切换暗色或紧凑视图模式',
+          },
+        ];
+        const s = steps[state.obStep] || steps[0];
+        return `
+          <div class="ob-page">
+            <div class="ob-card">
+              <div class="ob-dots">${steps.map((_, i) => `<span class="ob-dot ${i === state.obStep ? 'on' : ''}"></span>`).join('')}</div>
+              <h1 class="ob-title">${esc(s.title)}</h1>
+              <p class="ob-desc">${esc(s.desc)}</p>
+              <div class="ob-perk">${esc(s.perk)}</div>
+              <div class="row" style="justify-content:space-between;margin-top:4px">
+                <button class="btn" data-mock="ob-prev" type="button" ${state.obStep === 0 ? 'disabled' : ''}>上一步</button>
+                <button class="btn btn-primary" data-mock="ob-next" type="button">${state.obStep === steps.length - 1 ? '完成体验' : '下一步'}</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderBillingPrototype() {
+        const rows = [
+          { month: '12', item: '企业席位订阅 (20 人)', amount: 4800, status: '已开票' },
+          { month: '12', item: '云端存储扩容包', amount: 360, status: '已支付' },
+          { month: '11', item: '企业席位订阅 (18 人)', amount: 4320, status: '已开票' },
+          { month: '11', item: '专属域名绑定服务', amount: 240, status: '已开票' },
+        ];
+        const list = state.blMonth === 'all' ? rows : rows.filter((r) => r.month === state.blMonth);
+        const sum = list.reduce((acc, r) => acc + r.amount, 0);
+        return `
+          <div class="bl-page">
+            <div class="bl-head">
+              <h1 style="margin:0;font-size:17px;font-weight:750">企业账单概览</h1>
+              <div class="seg">
+                <button class="${state.blMonth === 'all' ? 'active' : ''}" data-mock="bl-m" data-val="all" type="button">全部</button>
+                <button class="${state.blMonth === '12' ? 'active' : ''}" data-mock="bl-m" data-val="12" type="button">12月</button>
+                <button class="${state.blMonth === '11' ? 'active' : ''}" data-mock="bl-m" data-val="11" type="button">11月</button>
+              </div>
+            </div>
+            <div class="bl-sum">
+              <div>
+                <div style="font-size:11.5px;color:#9eb3b0">所选周期合计</div>
+                <div class="bl-amount">¥ ${sum.toLocaleString('zh-CN')}.00</div>
+              </div>
+              <span style="font-size:11.5px;color:#5eead4;font-weight:600">账单已对账</span>
+            </div>
+            <div class="bl-table">
+              <div class="bl-row head"><span>项目</span><span>金额</span><span>状态</span></div>
+              ${list.map((r) => `
+                <div class="bl-row">
+                  <span>${esc(r.item)}</span>
+                  <strong>¥ ${r.amount.toLocaleString('zh-CN')}</strong>
+                  <span style="color:#0d6e63;font-weight:600">${esc(r.status)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderViewport() {
+        const p = currentProto();
+        const frame = document.getElementById('viewport-frame');
+        const showHistoryStrip = p.published && state.previewVersion !== null;
+
+        let inner = '';
+        if (p.id === 'checkout') inner = renderCheckoutPrototype(state.previewVersion);
+        else if (p.id === 'onboarding') inner = renderOnboardingPrototype();
+        else inner = renderBillingPrototype();
+
+        const showPins = p.published && state.openPopover === 'comments';
+        const pinsHTML = showPins ? p.comments.map((c, idx) => `
+          <button class="pin ${c.resolved ? 'resolved' : ''} ${state.highlightCommentId === c.id ? 'active' : ''}"
+            style="left:${c.x}%;top:${c.y}%"
+            data-act="click-pin" data-cid="${esc(c.id)}"
+            title="${esc(c.author)}: ${esc(c.text)}"
+            type="button">${idx + 1}</button>
+        `).join('') : '';
+
+        frame.innerHTML = `
+          ${showHistoryStrip ? `
+            <div class="history-strip" role="status">
+              <span>正在预览历史版本 v${state.previewVersion}</span>
+              <div class="row">
+                <button class="btn btn-sm" data-act="exit-ver-pv" type="button">返回本地最新</button>
+                ${state.previewVersion !== p.activeVersion ? `<button class="btn btn-primary btn-sm" data-act="rollback-ver" data-ver="${state.previewVersion}" type="button">回滚为线上当前版</button>` : ''}
+              </div>
+            </div>
+          ` : ''}
+          <div class="vp-stage ${state.viewport === 'mobile' ? 'mobile' : ''}">
+            <div class="live-canvas ${state.refreshing ? 'refreshing' : ''}">
+              ${state.hotReloadNotice ? `<div class="hr-toast" role="status"><i></i><span>${esc(state.hotReloadNotice)}</span></div>` : ''}
+              ${inner}
+              ${pinsHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      function syncReviewBar() {
+        const shell = document.getElementById('plugin-shell');
+        shell.classList.toggle('narrow', state.width === 'narrow');
+        shell.classList.toggle('wide', state.width === 'wide');
+
+        document.querySelectorAll('[data-width]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.width === state.width);
+        });
+        document.querySelectorAll('[data-scenario]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.scenario === state.scenario);
+        });
+      }
+
+      function render() {
+        syncReviewBar();
+        renderChrome();
+        renderViewport();
+      }
+
+      // ================= Events =================
+      document.querySelector('.review-bar').addEventListener('click', (e) => {
+        const wb = e.target.closest('[data-width]');
+        if (wb) {
+          state.width = wb.dataset.width;
+          syncReviewBar();
+          return;
+        }
+        const sb = e.target.closest('[data-scenario]');
+        if (sb) {
+          applyScenario(sb.dataset.scenario);
+          return;
+        }
+        if (e.target.closest('#btn-sim-edit')) {
+          const p = currentProto();
+          p.localRev = (p.localRev || 1) + 1;
+          p.lastEdited = '刚刚修改';
+          const minRank = Math.min(...state.prototypes.map((x) => x.lastEditedRank || 1));
+          p.lastEditedRank = minRank - 1;
+          state.refreshing = true;
+          state.previewVersion = null;
+          state.hotReloadNotice = `本地热重载已同步 · #${p.localRev}`;
+          if (p.published) p.dirty = true;
+          render();
+          setTimeout(() => {
+            state.refreshing = false;
+            renderViewport();
+          }, 260);
+          setTimeout(() => {
+            if (state.hotReloadNotice.includes(`#${p.localRev}`)) {
+              state.hotReloadNotice = '';
+              renderViewport();
+            }
+          }, 2600);
+          showToast(p.published ? `已热重载「${p.title}」，按钮已切换为「更新站点」` : `已热重载本地草稿「${p.title}」，可点「发布为站点」`);
+          return;
+        }
+        if (e.target.closest('#btn-reset')) {
+          const w = state.width;
+          state = createInitialState();
+          state.width = w;
+          render();
+          showToast('已重置演示状态');
+        }
+      });
+
+      document.getElementById('plugin-shell').addEventListener('click', (e) => {
+        // Mock prototype interactions inside the live canvas
+        const mockBtn = e.target.closest('[data-mock]');
+        if (mockBtn) {
+          const m = mockBtn.dataset.mock;
+          if (m === 'ck-pay') { state.ckPay = mockBtn.dataset.val; renderViewport(); return; }
+          if (m === 'ck-coupon') { state.ckCoupon = !state.ckCoupon; renderViewport(); return; }
+          if (m === 'ck-submit') { showToast('原型内交互演示：已模拟发起支付'); return; }
+          if (m === 'ob-prev') { state.obStep = Math.max(0, state.obStep - 1); renderViewport(); return; }
+          if (m === 'ob-next') {
+            if (state.obStep < 2) { state.obStep += 1; renderViewport(); }
+            else { state.obStep = 0; renderViewport(); showToast('已完成引导流程（循环回到第 1 步）'); }
+            return;
+          }
+          if (m === 'bl-m') { state.blMonth = mockBtn.dataset.val; renderViewport(); return; }
+        }
+
+        const btn = e.target.closest('[data-act]');
+        if (!btn) {
+          if (state.openPopover && !e.target.closest('.popover')) {
+            state.openPopover = null;
+            state.disconnectConfirm = false;
+            state.deleteConfirm = false;
+            render();
+          }
+          return;
+        }
+
+        const act = btn.dataset.act;
+        const p = currentProto();
+
+        switch (act) {
+          case 'toggle-pop': {
+            const target = btn.dataset.pop;
+            state.openPopover = state.openPopover === target ? null : target;
+            state.disconnectConfirm = false;
+            state.deleteConfirm = false;
+            if (state.openPopover === 'share') syncAccessDraft();
+            render();
+            break;
+          }
+          case 'pick-proto':
+            state.activeId = btn.dataset.id;
+            state.openPopover = null;
+            state.previewVersion = null;
+            state.highlightCommentId = null;
+            state.deleteConfirm = false;
+            render();
+            break;
+          case 'toggle-vp':
+            state.viewport = state.viewport === 'desktop' ? 'mobile' : 'desktop';
+            render();
+            break;
+          case 'reload':
+            state.refreshing = true;
+            render();
+            setTimeout(() => {
+              state.refreshing = false;
+              render();
+              showToast('已刷新当前预览');
+            }, 340);
+            break;
+          case 'publish':
+            runPublish();
+            break;
+          case 'copy-url':
+            void copyText(siteUrl(p), '已复制随机访问链接');
+            break;
+          case 'open-ext':
+            showToast(`模拟新窗口打开：${siteShortUrl(p)}`);
+            break;
+          case 'toggle-pwd-switch':
+            if (!state.accessDraft) syncAccessDraft();
+            state.accessDraft.enabled = !state.accessDraft.enabled;
+            if (state.accessDraft.enabled && !state.accessDraft.password) {
+              state.accessDraft.password = randomPassword();
+            }
+            renderChrome();
+            break;
+          case 'regen-pwd':
+            if (!state.accessDraft) syncAccessDraft();
+            state.accessDraft.password = randomPassword();
+            renderChrome();
+            break;
+          case 'copy-pwd':
+            void copyText(state.accessDraft?.password || p.password, '已复制访问口令');
+            break;
+          case 'copy-url-pwd': {
+            const pwd = state.accessDraft?.password?.trim() || p.password || randomPassword();
+            void copyText(`原型预览：${siteUrl(p)}\n访问口令：${pwd}`, '已复制链接和口令，可直接粘贴到群聊');
+            break;
+          }
+          case 'save-access':
+            if (!state.accessDraft) syncAccessDraft();
+            if (state.accessDraft.enabled) {
+              p.access = 'password';
+              p.password = state.accessDraft.password.trim() || randomPassword();
+              p.ttl = state.accessDraft.ttl;
+              showToast(`已开启口令保护（${ttlText(p.ttl)}）`);
+            } else {
+              p.access = 'public';
+              p.password = '';
+              p.ttl = 'never';
+              showToast('已关闭口令保护，随机链接恢复公开');
+            }
+            renderChrome();
+            break;
+          case 'preview-ver':
+            state.previewVersion = Number(btn.dataset.ver);
+            render();
+            break;
+          case 'exit-ver-pv':
+            state.previewVersion = null;
+            render();
+            break;
+          case 'rollback-ver': {
+            e.stopPropagation();
+            const targetVer = Number(btn.dataset.ver);
+            p.activeVersion = targetVer;
+            p.dirty = false;
+            state.previewVersion = null;
+            showToast(`已将线上站点回滚至 v${targetVer}`);
+            render();
+            break;
+          }
+          case 'cmt-filter':
+            state.commentFilter = btn.dataset.val;
+            renderChrome();
+            break;
+          case 'click-pin':
+            state.highlightCommentId = btn.dataset.cid;
+            state.commentFilter = 'all';
+            render();
+            break;
+          case 'toggle-cmt': {
+            const c = p.comments.find((x) => x.id === btn.dataset.cid);
+            if (c) {
+              c.resolved = !c.resolved;
+              showToast(c.resolved ? '已标为已解决' : '已重新打开批注');
+              render();
+            }
+            break;
+          }
+          case 'send-cmt-ai': {
+            const c = p.comments.find((x) => x.id === btn.dataset.cid);
+            if (c) {
+              showToast('已通过 MCP App 发送到当前对话，等待 AI 修改原型');
+            }
+            break;
+          }
+          case 'fill-srv':
+            state.probeInput = btn.dataset.url;
+            state.probeState = 'idle';
+            state.probeError = '';
+            renderChrome();
+            break;
+          case 'probe-srv':
+            runProbe();
+            break;
+          case 'toggle-auth-mode':
+            state.authMode = state.authMode === 'password' ? 'token' : 'password';
+            state.authErr = '';
+            renderChrome();
+            break;
+          case 'submit-auth':
+            submitAuth();
+            break;
+          case 'switch-srv':
+            state.connected = false;
+            state.probeInput = state.serverUrl;
+            state.probeState = 'idle';
+            state.probeError = '';
+            state.authErr = '';
+            state.disconnectConfirm = false;
+            render();
+            break;
+          case 'ask-disconnect':
+            state.disconnectConfirm = true;
+            renderChrome();
+            break;
+          case 'cancel-disconnect':
+            state.disconnectConfirm = false;
+            renderChrome();
+            break;
+          case 'confirm-disconnect':
+            state.connected = false;
+            state.disconnectConfirm = false;
+            state.openPopover = 'server';
+            state.probeState = 'idle';
+            showToast('已断开服务端连接');
+            render();
+            break;
+          case 'ask-delete':
+            state.deleteConfirm = true;
+            renderChrome();
+            break;
+          case 'cancel-delete':
+            state.deleteConfirm = false;
+            renderChrome();
+            break;
+          case 'confirm-delete':
+            p.published = false;
+            p.dirty = false;
+            p.code = '';
+            p.activeVersion = 0;
+            p.versions = [];
+            p.access = 'public';
+            p.password = '';
+            state.previewVersion = null;
+            state.deleteConfirm = false;
+            state.openPopover = null;
+            render();
+            showToast(`已下线「${p.title}」，本地原型仍保留可重新发布`);
+            break;
+        }
+      });
+
+      document.getElementById('plugin-shell').addEventListener('input', (e) => {
+        const t = e.target;
+        if (t.id === 'srv-url-input') {
+          state.probeInput = t.value;
+          state.probeState = 'idle';
+          state.probeError = '';
+        } else if (t.id === 'srv-pwd-input') {
+          state.authPwd = t.value;
+        } else if (t.id === 'srv-tok-input') {
+          state.authToken = t.value;
+        } else if (t.id === 'share-pwd-input' && state.accessDraft) {
+          state.accessDraft.password = t.value;
+        }
+      });
+
+      document.getElementById('plugin-shell').addEventListener('change', (e) => {
+        if (e.target.id === 'share-ttl-select' && state.accessDraft) {
+          state.accessDraft.ttl = e.target.value;
+        }
+      });
+
+      document.getElementById('plugin-shell').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          if (e.target.id === 'srv-url-input') runProbe();
+          else if (e.target.id === 'srv-pwd-input' || e.target.id === 'srv-tok-input') submitAuth();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.openPopover) {
+          state.openPopover = null;
+          state.disconnectConfirm = false;
+          state.deleteConfirm = false;
+          render();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
