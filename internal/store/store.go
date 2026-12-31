@@ -9,18 +9,24 @@ import (
 
 // ListProjectsFilter controls project listing search and pagination.
 type ListProjectsFilter struct {
-	Query  string
-	Limit  int
-	Offset int
+	Query        string
+	Folder       string
+	Tag          string
+	DemandStatus domain.DemandStatus
+	Limit        int
+	Offset       int
 }
 
 // ListCommentsFilter controls comment listing filters and pagination.
 type ListCommentsFilter struct {
-	VersionID string
-	PagePath  string
-	Resolved  *bool
-	Limit     int
-	Offset    int
+	VersionID        string
+	PagePath         string
+	Kind             domain.CommentKind
+	Category         domain.CommentCategory
+	IncludeInherited bool
+	Resolved         *bool
+	Limit            int
+	Offset           int
 }
 
 // ListAuditLogsFilter controls audit log listing filters and pagination.
@@ -46,6 +52,7 @@ type Store interface {
 	GetProjectByID(ctx context.Context, id string) (*domain.Project, error)
 	GetProjectBySlug(ctx context.Context, slug string) (*domain.Project, error)
 	ListProjects(ctx context.Context, f ListProjectsFilter) ([]domain.Project, int, error)
+	ListProjectFacets(ctx context.Context) (folders []string, tags []string, err error)
 	UpdateProject(ctx context.Context, p *domain.Project) error
 	SetActiveVersion(ctx context.Context, projectID, versionID string) error
 	DeleteProject(ctx context.Context, projectID string) error
@@ -96,8 +103,23 @@ type Store interface {
 	CreateComment(ctx context.Context, c *domain.Comment) error
 	GetCommentByID(ctx context.Context, id string) (*domain.Comment, error)
 	ListComments(ctx context.Context, projectID string, f ListCommentsFilter) ([]domain.Comment, int, error)
+	UpdateComment(ctx context.Context, c *domain.Comment) error
 	UpdateCommentResolved(ctx context.Context, id string, resolved bool) error
 	DeleteComment(ctx context.Context, id string) error
+
+	// PageSpecs
+	UpsertPageSpec(ctx context.Context, ps *domain.PageSpec) error
+	GetPageSpec(ctx context.Context, projectID, pagePath string) (*domain.PageSpec, error)
+	ListPageSpecs(ctx context.Context, projectID string) ([]domain.PageSpec, error)
+	DeletePageSpec(ctx context.Context, projectID, pagePath string) error
+
+	// Webhooks
+	CreateWebhook(ctx context.Context, w *domain.Webhook) error
+	GetWebhookByID(ctx context.Context, id string) (*domain.Webhook, error)
+	ListWebhooks(ctx context.Context) ([]domain.Webhook, error)
+	UpdateWebhook(ctx context.Context, w *domain.Webhook) error
+	DeleteWebhook(ctx context.Context, id string) error
+	ListEnabledWebhooksForEvent(ctx context.Context, event string) ([]domain.Webhook, error)
 
 	// APITokens
 	CreateAPIToken(ctx context.Context, t *domain.APIToken) error

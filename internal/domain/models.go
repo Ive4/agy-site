@@ -39,18 +39,73 @@ const (
 	ScopeAdmin   TokenScope = "admin"
 )
 
+// DemandStatus defines the lifecycle status of a product demand/prototype project.
+type DemandStatus string
+
+const (
+	DemandDraft    DemandStatus = "draft"
+	DemandReview   DemandStatus = "review"
+	DemandApproved DemandStatus = "approved"
+	DemandArchived DemandStatus = "archived"
+)
+
+// CommentKind distinguishes product requirement specs from review/dev discussion comments.
+type CommentKind string
+
+const (
+	CommentKindSpec   CommentKind = "spec"
+	CommentKindReview CommentKind = "review"
+)
+
+// CommentCategory classifies the topic of a spec annotation or review comment.
+type CommentCategory string
+
+const (
+	CommentCategoryGeneral      CommentCategory = "general"
+	CommentCategoryBusinessRule CommentCategory = "business_rule"
+	CommentCategoryInteraction  CommentCategory = "interaction"
+	CommentCategoryAPI          CommentCategory = "api"
+	CommentCategoryEdgeCase     CommentCategory = "edge_case"
+	CommentCategoryDesign       CommentCategory = "design"
+	CommentCategoryQuestion     CommentCategory = "question"
+)
+
+// AuthorRole identifies who created a comment or spec annotation.
+type AuthorRole string
+
+const (
+	AuthorRolePM       AuthorRole = "pm"
+	AuthorRoleDev      AuthorRole = "dev"
+	AuthorRoleReviewer AuthorRole = "reviewer"
+	AuthorRoleAI       AuthorRole = "ai"
+)
+
+// WebhookProvider identifies the payload formatter used when dispatching a webhook.
+type WebhookProvider string
+
+const (
+	WebhookGeneric  WebhookProvider = "generic"
+	WebhookFeishu   WebhookProvider = "feishu"
+	WebhookWeCom    WebhookProvider = "wecom"
+	WebhookDingTalk WebhookProvider = "dingtalk"
+)
+
 // Project corresponds to the canonical SQLite table `projects`.
 type Project struct {
-	ID              string     `json:"id"`
-	Slug            string     `json:"slug"`
-	Name            string     `json:"name"`
-	Description     string     `json:"description"`
-	ActiveVersionID *string    `json:"active_version_id,omitempty"`
-	AccessMode      AccessMode `json:"access_mode"`
-	PasswordHash    string     `json:"-"` // Never serialize to API responses.
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID              string       `json:"id"`
+	Slug            string       `json:"slug"`
+	Name            string       `json:"name"`
+	Description     string       `json:"description"`
+	Folder          string       `json:"folder"`
+	Tags            []string     `json:"tags"`
+	DemandStatus    DemandStatus `json:"demand_status"`
+	SpecMarkdown    string       `json:"spec_markdown"`
+	ActiveVersionID *string      `json:"active_version_id,omitempty"`
+	AccessMode      AccessMode   `json:"access_mode"`
+	PasswordHash    string       `json:"-"` // Never serialize to API responses.
+	ExpiresAt       *time.Time   `json:"expires_at,omitempty"`
+	CreatedAt       time.Time    `json:"created_at"`
+	UpdatedAt       time.Time    `json:"updated_at"`
 }
 
 // IsExpired reports whether the project has an expiration timestamp in the past.
@@ -118,16 +173,49 @@ func (s *ShareLink) IsExpired(now time.Time) bool {
 
 // Comment corresponds to the canonical SQLite table `comments`.
 type Comment struct {
-	ID         string    `json:"id"`
-	ProjectID  string    `json:"project_id"`
-	VersionID  string    `json:"version_id"`
-	PagePath   string    `json:"page_path"`
-	AuthorName string    `json:"author_name"`
-	Body       string    `json:"body"`
-	AnchorX    *float64  `json:"anchor_x,omitempty"` // Normalized [0, 1]
-	AnchorY    *float64  `json:"anchor_y,omitempty"` // Normalized [0, 1]
-	Resolved   bool      `json:"resolved"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID          string          `json:"id"`
+	ProjectID   string          `json:"project_id"`
+	VersionID   string          `json:"version_id"`
+	PagePath    string          `json:"page_path"`
+	Kind        CommentKind     `json:"kind"`
+	Category    CommentCategory `json:"category"`
+	ParentID    *string         `json:"parent_id,omitempty"`
+	AuthorName  string          `json:"author_name"`
+	AuthorRole  AuthorRole      `json:"author_role"`
+	Body        string          `json:"body"`
+	AnchorX     *float64        `json:"anchor_x,omitempty"` // Normalized [0, 1]
+	AnchorY     *float64        `json:"anchor_y,omitempty"` // Normalized [0, 1]
+	AnchorW     *float64        `json:"anchor_w,omitempty"` // Normalized [0, 1]
+	AnchorH     *float64        `json:"anchor_h,omitempty"` // Normalized [0, 1]
+	AnchorLabel string          `json:"anchor_label,omitempty"`
+	Persistent  bool            `json:"persistent"`
+	PinNumber   int             `json:"pin_number"`
+	Resolved    bool            `json:"resolved"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+// PageSpec corresponds to the SQLite table `page_specs` storing online per-page PRD specs.
+type PageSpec struct {
+	ID           string    `json:"id"`
+	ProjectID    string    `json:"project_id"`
+	PagePath     string    `json:"page_path"`
+	Title        string    `json:"title"`
+	SpecMarkdown string    `json:"spec_markdown"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// Webhook corresponds to the SQLite table `webhooks` storing outbound notification targets.
+type Webhook struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	URL       string          `json:"url"`
+	Provider  WebhookProvider `json:"provider"`
+	Events    []string        `json:"events"`
+	Secret    string          `json:"-"` // Never serialize secret to API responses.
+	Enabled   bool            `json:"enabled"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // APIToken corresponds to the canonical SQLite table `api_tokens`.

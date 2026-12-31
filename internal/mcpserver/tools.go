@@ -84,7 +84,7 @@ func buildToolDefinitions() []ToolDefinition {
 		},
 		{
 			Name:        "devsite_list",
-			Description: "List remote DevSite prototype projects with optional keyword filtering and pagination.",
+			Description: "List remote DevSite prototype projects with optional keyword, folder, tag, and demand status filtering plus pagination.",
 			Annotations: &ToolAnnotations{
 				Title:           "List DevSite Projects",
 				ReadOnlyHint:    boolPtr(true),
@@ -98,6 +98,19 @@ func buildToolDefinitions() []ToolDefinition {
 					"query": map[string]any{
 						"type":        "string",
 						"description": "Filter projects by slug or title.",
+					},
+					"folder": map[string]any{
+						"type":        "string",
+						"description": "Filter projects by folder.",
+					},
+					"tag": map[string]any{
+						"type":        "string",
+						"description": "Filter projects by tag.",
+					},
+					"status": map[string]any{
+						"type":        "string",
+						"enum":        []string{"draft", "review", "approved", "archived"},
+						"description": "Filter projects by demand status.",
 					},
 					"limit": map[string]any{
 						"type":    "integer",
@@ -301,7 +314,7 @@ func buildToolDefinitions() []ToolDefinition {
 		},
 		{
 			Name:        "devsite_list_comments",
-			Description: "List reviewer pin-point comments (normalized anchorX/anchorY coordinates and resolved flag) for a project.",
+			Description: "List spec annotations and reviewer pin-point comments (with coordinates, pin numbers, category, threads, and inherited spec pins) for a project.",
 			Annotations: &ToolAnnotations{
 				Title:           "List Prototype Comments",
 				ReadOnlyHint:    boolPtr(true),
@@ -324,6 +337,25 @@ func buildToolDefinitions() []ToolDefinition {
 						"minimum":     1,
 						"description": "Alias for version.",
 					},
+					"pagePath": map[string]any{
+						"type":        "string",
+						"description": "Optional page path filter.",
+					},
+					"kind": map[string]any{
+						"type":        "string",
+						"enum":        []string{"spec", "review", "all"},
+						"default":     "all",
+						"description": "Filter by annotation track: spec, review, or all.",
+					},
+					"category": map[string]any{
+						"type":        "string",
+						"description": "Optional category filter (e.g. business_rule, interaction, api, edge_case, design, question).",
+					},
+					"includeInherited": map[string]any{
+						"type":        "boolean",
+						"default":     true,
+						"description": "Include persistent spec annotations inherited from earlier versions.",
+					},
 					"status": map[string]any{
 						"type":    "string",
 						"enum":    []string{"open", "resolved", "all"},
@@ -335,6 +367,190 @@ func buildToolDefinitions() []ToolDefinition {
 						"maximum": 100,
 						"default": 30,
 					},
+				},
+				"additionalProperties": false,
+			},
+		},
+
+		// --- Spec Intelligence & Handoff (5) ---
+		{
+			Name:        "devsite_get_spec",
+			Description: "Fetch the complete AI Requirement Brief for a DevSite prototype (accepts projectSlug or any pasted DevSite URL). Includes demand status, folder, page tree, project/page PRDs, persistent spec pins, and open review threads.",
+			Annotations: &ToolAnnotations{
+				Title:           "Get Prototype Spec Brief",
+				ReadOnlyHint:    boolPtr(true),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"projectSlug": map[string]any{
+						"type":        "string",
+						"description": "Project slug (or pasted DevSite URL). Inferred from .devsite.json if omitted.",
+					},
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Optional DevSite share/preview URL (e.g. https://host/s/abc123/v/2/).",
+					},
+					"version": map[string]any{
+						"type":        "integer",
+						"minimum":     1,
+						"description": "Optional version number; defaults to active version or version in URL.",
+					},
+					"format": map[string]any{
+						"type":    "string",
+						"enum":    []string{"summary", "markdown"},
+						"default": "summary",
+					},
+				},
+				"additionalProperties": false,
+			},
+		},
+		{
+			Name:        "devsite_read_page",
+			Description: "Inspect a single prototype page's structured HTML/CSS outline (headings, forms, buttons, links, design tokens, text summary) and bounded source code.",
+			Annotations: &ToolAnnotations{
+				Title:           "Read Prototype Page Outline",
+				ReadOnlyHint:    boolPtr(true),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type":     "object",
+				"required": []string{"pagePath"},
+				"properties": map[string]any{
+					"projectSlug": map[string]any{
+						"type":        "string",
+						"description": "Project slug (or pasted DevSite URL).",
+					},
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Optional DevSite URL.",
+					},
+					"pagePath": map[string]any{
+						"type":        "string",
+						"description": "Relative POSIX path of the HTML page (e.g. index.html or pages/checkout.html).",
+					},
+					"version": map[string]any{
+						"type":    "integer",
+						"minimum": 1,
+					},
+					"includeSource": map[string]any{
+						"type":    "boolean",
+						"default": true,
+					},
+				},
+				"additionalProperties": false,
+			},
+		},
+		{
+			Name:        "devsite_diff_versions",
+			Description: "Compare two versions of a DevSite prototype: returns changed pages, bounded unified text diffs, and spec/review annotation changes.",
+			Annotations: &ToolAnnotations{
+				Title:           "Diff Prototype Versions",
+				ReadOnlyHint:    boolPtr(true),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"projectSlug": map[string]any{
+						"type":        "string",
+						"description": "Project slug (or pasted DevSite URL).",
+					},
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Optional DevSite URL.",
+					},
+					"fromVersion": map[string]any{
+						"type":    "integer",
+						"minimum": 1,
+					},
+					"toVersion": map[string]any{
+						"type":    "integer",
+						"minimum": 1,
+					},
+				},
+				"additionalProperties": false,
+			},
+		},
+		{
+			Name:        "devsite_pull",
+			Description: "Download a DevSite prototype version's files and compiled SPECS.md into a local reference directory (defaults to <workspace>/.devsite-ref/<slug>) with strict path-traversal protection.",
+			Annotations: &ToolAnnotations{
+				Title:           "Pull Prototype & Specs Locally",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(true),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"projectSlug": map[string]any{
+						"type":        "string",
+						"description": "Project slug (or pasted DevSite URL).",
+					},
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Optional DevSite URL.",
+					},
+					"version": map[string]any{
+						"type":    "integer",
+						"minimum": 1,
+					},
+					"outDir": map[string]any{
+						"type":        "string",
+						"description": "Local destination directory; defaults to <workspace>/.devsite-ref/<slug>.",
+					},
+				},
+				"additionalProperties": false,
+			},
+		},
+		{
+			Name:        "devsite_annotate",
+			Description: "Bidirectional annotation & spec tool: create/reply/update spec annotations or review comments, upsert per-page PRD markdown, or update project demand status.",
+			Annotations: &ToolAnnotations{
+				Title:           "Annotate Prototype or Update Spec",
+				ReadOnlyHint:    boolPtr(false),
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  boolPtr(false),
+				OpenWorldHint:   boolPtr(true),
+			},
+			InputSchema: map[string]any{
+				"type":     "object",
+				"required": []string{"action"},
+				"properties": map[string]any{
+					"projectSlug": map[string]any{"type": "string"},
+					"url":         map[string]any{"type": "string"},
+					"action": map[string]any{
+						"type": "string",
+						"enum": []string{"create", "reply", "update", "upsert_page_spec", "set_status"},
+					},
+					"version":      map[string]any{"type": "integer", "minimum": 1},
+					"pagePath":     map[string]any{"type": "string"},
+					"title":        map[string]any{"type": "string"},
+					"kind":         map[string]any{"type": "string", "enum": []string{"spec", "review"}},
+					"category":     map[string]any{"type": "string", "enum": []string{"general", "business_rule", "interaction", "api", "edge_case", "design", "question"}},
+					"anchorLabel":  map[string]any{"type": "string"},
+					"anchorX":      map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"anchorY":      map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"anchorW":      map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"anchorH":      map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"body":         map[string]any{"type": "string"},
+					"parentId":     map[string]any{"type": "string"},
+					"commentId":    map[string]any{"type": "string"},
+					"resolved":     map[string]any{"type": "boolean"},
+					"persistent":   map[string]any{"type": "boolean"},
+					"authorName":   map[string]any{"type": "string"},
+					"authorRole":   map[string]any{"type": "string", "enum": []string{"pm", "dev", "reviewer", "ai"}},
+					"demandStatus": map[string]any{"type": "string", "enum": []string{"draft", "review", "approved", "archived"}},
+					"specMarkdown": map[string]any{"type": "string"},
 				},
 				"additionalProperties": false,
 			},
@@ -357,12 +573,18 @@ func buildToolDefinitions() []ToolDefinition {
 				"properties": map[string]any{
 					"section": map[string]any{
 						"type":    "string",
-						"enum":    []string{"bootstrap", "projects", "project_detail", "prototype_detail", "comments", "local_workspace"},
+						"enum":    []string{"bootstrap", "projects", "project_detail", "prototype_detail", "comments", "local_workspace", "remote_projects", "remote_detail", "remote_diff"},
 						"default": "bootstrap",
 					},
 					"projectSlug": map[string]any{"type": "string"},
+					"protoId":     map[string]any{"type": "string"},
 					"cursor":      map[string]any{"type": "string"},
 					"query":       map[string]any{"type": "string"},
+					"folder":      map[string]any{"type": "string"},
+					"status":      map[string]any{"type": "string"},
+					"version":     map[string]any{"type": "integer", "minimum": 1},
+					"fromVersion": map[string]any{"type": "integer", "minimum": 1},
+					"toVersion":   map[string]any{"type": "integer", "minimum": 1},
 				},
 				"additionalProperties": false,
 			},
@@ -402,6 +624,13 @@ func buildToolDefinitions() []ToolDefinition {
 							"unpublish_prototype",
 							"select_prototype",
 							"refresh_prototypes",
+							"select_remote_project",
+							"create_annotation",
+							"reply_comment",
+							"update_demand_status",
+							"upsert_page_spec",
+							"pull_project",
+							"diff_versions",
 						},
 					},
 					"payload": map[string]any{

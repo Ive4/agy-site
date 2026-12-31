@@ -477,8 +477,8 @@ func TestViewer_SubdomainIsolationMode(t *testing.T) {
 		t.Errorf("subdomain CSP = %q, expected frame-ancestors https://proto.example.com", csp)
 	}
 
-	// Subdomain MUST block /admin/ and /api/ routes.
-	for _, forbidden := range []string{"/admin/", "/api/v1/projects"} {
+	// Subdomain MUST block /admin/, /api/, and /mcp routes.
+	for _, forbidden := range []string{"/admin/", "/api/v1/projects", "/mcp", "/mcp/sse"} {
 		recBlock := httptest.NewRecorder()
 		reqBlock := httptest.NewRequest(http.MethodGet, "https://sub-demo--v1.preview.example.com"+forbidden, nil)
 		reqBlock.Host = "sub-demo--v1.preview.example.com"
@@ -488,5 +488,64 @@ func TestViewer_SubdomainIsolationMode(t *testing.T) {
 		if recBlock.Code != http.StatusNotFound {
 			t.Errorf("subdomain %s expected 404, got %d", forbidden, recBlock.Code)
 		}
+	}
+}
+
+func TestViewer_PublicMetaEnrichedAndCanEditSpecs(t *testing.T) {
+	env := newViewerTestEnv(t, "")
+	ctx := context.Background()
+
+	proj, _ := env.seedProjectWithFiles(t, "meta-v2", domain.AccessPublic, "", nil, map[string]string{
+		"index.html":      `<html><head><title>Home</title></head><body><h1>Welcome</h1></body></html>`,
+		"app.css":         `:root { --accent: #0ea5e9; }`,
+		"README.md":       "# Spec Doc\nDetails.",
+		"assets/logo.svg": `<svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+	})
+	proj.DemandStatus = domain.DemandReview
+	proj.Folder = "Core"
+	proj.Tags = []string{"v2", "web"}
+	proj.SpecMarkdown = "# PRD\nEnriched meta test."
+	if err := env.store.UpdateProject(ctx, proj); err != nil {
+		t.Fatal(err)
+	}
+
+	// Anonymous caller: sees enriched read-only metadata, can_edit_specs=false.
+	rec := httptest.NewRecorder()
+	env.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://proto.example.com/api/v1/public/meta?slug=meta-v2", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public meta status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var meta viewer.PublicMetaResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.DemandStatus != "review" || meta.Folder != "Core" || len(meta.Tags) != 2 || meta.SpecMarkdown == "" {
+		t.Fatalf("missing project collab metadata: %+v", meta)
+	}
+	if len(meta.Pages) != 1 || len(meta.Docs) != 1 || len(meta.Assets) != 1 || meta.DesignTokens == nil || len(meta.DesignTokens.Variables) == 0 {
+		t.Fatalf("missing sitemap/design tokens in public meta: %+v", meta)
+	}
+	if meta.CanEditSpecs || meta.IsAdmin {
+		t.Fatalf("anonymous caller should not have can_edit_specs=true")
+	}
+
+	// Admin cookie caller: can_edit_specs=true.
+	tok, exp, err := env.session.Issue("admin", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqAdmin := httptest.NewRequest(http.MethodGet, "https://proto.example.com/api/v1/public/meta?slug=meta-v2", nil)
+	reqAdmin.AddCookie(auth.BuildAdminSessionCookie(tok, exp, false))
+	recAdmin := httptest.NewRecorder()
+	env.mux.ServeHTTP(recAdmin, reqAdmin)
+	if recAdmin.Code != http.StatusOK {
+		t.Fatalf("admin meta status = %d", recAdmin.Code)
+	}
+	var adminMeta viewer.PublicMetaResponse
+	if err := json.Unmarshal(recAdmin.Body.Bytes(), &adminMeta); err != nil {
+		t.Fatal(err)
+	}
+	if !adminMeta.CanEditSpecs || !adminMeta.IsAdmin {
+		t.Fatalf("admin caller expected can_edit_specs=true, got %+v", adminMeta)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/devsite/devsite/internal/storage"
 	"github.com/devsite/devsite/internal/store"
 	"github.com/devsite/devsite/internal/viewer"
+	"github.com/devsite/devsite/internal/webhook"
 	"github.com/devsite/devsite/web"
 )
 
@@ -33,6 +34,7 @@ type Server struct {
 	sessions          *auth.SessionManager
 	access            *auth.AccessSigner
 	viewer            *viewer.Viewer
+	webhooks          *webhook.Dispatcher
 	adminFS           fs.FS
 	adminHTML         []byte
 	adminPasswordHash string
@@ -110,6 +112,7 @@ func New(cfg config.ServerConfig, st store.Store, bs storage.BlobStorage, logger
 		sessions:          sessions,
 		access:            access,
 		viewer:            vw,
+		webhooks:          webhook.NewDispatcher(st, webhook.WithLogger(logger)),
 		adminFS:           adminFS,
 		adminHTML:         adminHTML,
 		adminPasswordHash: adminHash,
@@ -165,6 +168,13 @@ func (s *Server) Handler() http.Handler {
 	return s.handler
 }
 
+// Close releases background resources owned by the Server (e.g., async webhook workers).
+func (s *Server) Close() {
+	if s.webhooks != nil {
+		s.webhooks.Close()
+	}
+}
+
 // ListenAndServe starts the HTTP server on cfg.ListenAddr and shuts down gracefully when ctx is cancelled.
 // When cfg.ListenAddr uses host "localhost", it binds both 127.0.0.1 and [::1] (best-effort) so
 // Windows/browser clients resolving localhost to IPv6 loopback connect reliably.
@@ -204,6 +214,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
+			s.Close()
 			return fmt.Errorf("graceful shutdown: %w", err)
 		}
 		var firstErr error
@@ -212,8 +223,10 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 				firstErr = e
 			}
 		}
+		s.Close()
 		return firstErr
 	case err := <-errCh:
+		s.Close()
 		return err
 	}
 }
@@ -292,6 +305,26 @@ func (s *Server) buildHandler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{ref}/comments", s.handleCreateComment)
 	mux.Handle("PATCH /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeComment, domain.ScopePublish)(http.HandlerFunc(s.handleUpdateComment)))
 	mux.Handle("DELETE /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteComment)))
+
+	// Pages, Page Specs, Inspection, Diff, Spec Brief & Assets ZIP
+	mux.HandleFunc("GET /api/v1/projects/{ref}/pages", s.handleGetPages)
+	mux.Handle("PUT /api/v1/projects/{ref}/pages/spec", s.requireAuth(domain.ScopePublish, domain.ScopeAdmin)(http.HandlerFunc(s.handleUpsertPageSpec)))
+	mux.HandleFunc("GET /api/v1/projects/{ref}/page-inspect", s.handleInspectPage)
+	mux.HandleFunc("GET /api/v1/projects/{ref}/file", s.handleReadTextFile)
+	mux.HandleFunc("GET /api/v1/projects/{ref}/spec-brief", s.handleSpecBrief)
+	mux.HandleFunc("GET /api/v1/projects/{ref}/diff", s.handleDiffVersions)
+	mux.HandleFunc("GET /api/v1/projects/{ref}/assets.zip", s.handleAssetsZip)
+
+	// Webhooks (Admin only)
+	mux.Handle("GET /api/v1/webhooks", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleListWebhooks)))
+	mux.Handle("POST /api/v1/webhooks", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleCreateWebhook)))
+	mux.Handle("PATCH /api/v1/webhooks/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleUpdateWebhook)))
+	mux.Handle("DELETE /api/v1/webhooks/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteWebhook)))
+	mux.Handle("POST /api/v1/webhooks/{id}/test", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleTestWebhook)))
+
+	// Remote Streamable HTTP MCP endpoint (not exposed on preview subdomains)
+	mux.HandleFunc("POST /mcp", s.handleMCPHTTP)
+	mux.HandleFunc("GET /mcp", s.handleMCPHTTPGet)
 
 	// System Health, GC & Audit Logs
 	mux.HandleFunc("GET /api/v1/healthz", s.handleHealthz)

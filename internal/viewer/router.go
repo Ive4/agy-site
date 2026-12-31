@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
 	"io/fs"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/devsite/devsite/internal/analyzer"
 	"github.com/devsite/devsite/internal/auth"
 	"github.com/devsite/devsite/internal/config"
 	"github.com/devsite/devsite/internal/domain"
@@ -50,23 +52,32 @@ type BootstrapConfig struct {
 
 // PublicMetaResponse is the JSON payload returned by `GET /api/v1/public/meta`.
 type PublicMetaResponse struct {
-	Slug            string           `json:"slug,omitempty"`
-	ProjectName     string           `json:"project_name,omitempty"`
-	VersionNum      int              `json:"version_num,omitempty"`
-	VersionID       string           `json:"version_id,omitempty"`
-	Versions        []VersionSummary `json:"versions,omitempty"`
-	IframeSrc       string           `json:"iframe_src,omitempty"`
-	SandboxURL      string           `json:"sandbox_url,omitempty"`
-	SandboxAttr     string           `json:"sandbox_attr,omitempty"`
-	AccessMode      string           `json:"access_mode,omitempty"`
-	IsShareLink     bool             `json:"is_share_link,omitempty"`
-	ShareToken      string           `json:"share_token,omitempty"`
-	Locked          bool             `json:"locked"`
-	Expired         bool             `json:"expired"`
-	CommentsEnabled bool             `json:"comments_enabled"`
-	CommentCount    int              `json:"comment_count,omitempty"`
-	IsolationMode   string           `json:"isolation_mode"`
-	IsAdmin         bool             `json:"is_admin,omitempty"`
+	Slug            string                 `json:"slug,omitempty"`
+	ProjectName     string                 `json:"project_name,omitempty"`
+	DemandStatus    string                 `json:"demand_status,omitempty"`
+	Folder          string                 `json:"folder,omitempty"`
+	Tags            []string               `json:"tags,omitempty"`
+	SpecMarkdown    string                 `json:"spec_markdown,omitempty"`
+	VersionNum      int                    `json:"version_num,omitempty"`
+	VersionID       string                 `json:"version_id,omitempty"`
+	Versions        []VersionSummary       `json:"versions,omitempty"`
+	Pages           []analyzer.PageEntry   `json:"pages,omitempty"`
+	Docs            []analyzer.DocEntry    `json:"docs,omitempty"`
+	Assets          []analyzer.AssetEntry  `json:"assets,omitempty"`
+	DesignTokens    *analyzer.DesignTokens `json:"design_tokens,omitempty"`
+	IframeSrc       string                 `json:"iframe_src,omitempty"`
+	SandboxURL      string                 `json:"sandbox_url,omitempty"`
+	SandboxAttr     string                 `json:"sandbox_attr,omitempty"`
+	AccessMode      string                 `json:"access_mode,omitempty"`
+	IsShareLink     bool                   `json:"is_share_link,omitempty"`
+	ShareToken      string                 `json:"share_token,omitempty"`
+	Locked          bool                   `json:"locked"`
+	Expired         bool                   `json:"expired"`
+	CommentsEnabled bool                   `json:"comments_enabled"`
+	CommentCount    int                    `json:"comment_count,omitempty"`
+	IsolationMode   string                 `json:"isolation_mode"`
+	IsAdmin         bool                   `json:"is_admin,omitempty"`
+	CanEditSpecs    bool                   `json:"can_edit_specs,omitempty"`
 }
 
 // Viewer serves the visitor preview shell (/s/, /l/), sandboxed prototype assets (/raw/ and preview subdomains),
@@ -168,9 +179,9 @@ func (v *Viewer) ServeSubdomain(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 
-	// Defense-in-depth: never expose admin or API paths on preview subdomains.
+	// Defense-in-depth: never expose admin, API, or MCP paths on preview subdomains.
 	reqPath := r.URL.Path
-	if strings.HasPrefix(reqPath, "/admin/") || reqPath == "/admin" || strings.HasPrefix(reqPath, "/api/") {
+	if strings.HasPrefix(reqPath, "/admin/") || reqPath == "/admin" || strings.HasPrefix(reqPath, "/api/") || reqPath == "/mcp" || strings.HasPrefix(reqPath, "/mcp/") {
 		ApplyRawSecurityHeaders(w, SandboxHeaderConfig{
 			SubdomainMode:   true,
 			PublicOrigin:    v.cfg.PublicURL,
@@ -443,9 +454,23 @@ func (v *Viewer) handlePublicMeta(w http.ResponseWriter, r *http.Request) {
 
 	versions := v.loadVersionSummaries(r.Context(), outcome.Project, isShare)
 	_, commentCount, _ := v.store.ListComments(r.Context(), outcome.Project.ID, store.ListCommentsFilter{
-		VersionID: outcome.Version.ID,
-		Limit:     1,
+		VersionID:        outcome.Version.ID,
+		IncludeInherited: true,
+		Limit:            1,
 	})
+
+	var sm *analyzer.SiteMap
+	if files, err := v.store.ListVersionFiles(r.Context(), outcome.Version.ID); err == nil {
+		pageSpecs, _ := v.store.ListPageSpecs(r.Context(), outcome.Project.ID)
+		sm, _ = analyzer.BuildSiteMap(r.Context(), files, func(ctx context.Context, sha string) ([]byte, error) {
+			rc, _, openErr := v.blobs.Open(ctx, sha)
+			if openErr != nil {
+				return nil, openErr
+			}
+			defer rc.Close()
+			return io.ReadAll(io.LimitReader(rc, 2<<20))
+		}, outcome.Version.EntryPath, pageSpecs)
+	}
 
 	iframeSrc := IframeSrc(
 		v.cfg.PublicURL,
@@ -464,9 +489,13 @@ func (v *Viewer) handlePublicMeta(w http.ResponseWriter, r *http.Request) {
 		outcome.Version.EntryPath,
 	)
 
-	writeViewerJSON(w, http.StatusOK, PublicMetaResponse{
+	resp := PublicMetaResponse{
 		Slug:            outcome.Project.Slug,
 		ProjectName:     outcome.Project.Name,
+		DemandStatus:    string(outcome.Project.DemandStatus),
+		Folder:          outcome.Project.Folder,
+		Tags:            outcome.Project.Tags,
+		SpecMarkdown:    outcome.Project.SpecMarkdown,
 		VersionNum:      outcome.Version.VersionNum,
 		VersionID:       outcome.Version.ID,
 		Versions:        versions,
@@ -482,7 +511,17 @@ func (v *Viewer) handlePublicMeta(w http.ResponseWriter, r *http.Request) {
 		CommentCount:    commentCount,
 		IsolationMode:   isoMode,
 		IsAdmin:         isAdmin,
-	})
+		CanEditSpecs:    isAdmin,
+	}
+	if sm != nil {
+		resp.Pages = sm.Pages
+		resp.Docs = sm.Docs
+		resp.Assets = sm.Assets
+		dt := sm.DesignTokens
+		resp.DesignTokens = &dt
+	}
+
+	writeViewerJSON(w, http.StatusOK, resp)
 }
 
 func (v *Viewer) loadVersionSummaries(ctx context.Context, proj *domain.Project, isShare bool) []VersionSummary {

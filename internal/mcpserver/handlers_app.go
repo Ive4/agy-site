@@ -21,6 +21,11 @@ func (s *Server) toolAppState(ctx context.Context, raw json.RawMessage) *CallToo
 		ProtoID     string `json:"protoId"`
 		Cursor      string `json:"cursor"`
 		Query       string `json:"query"`
+		Folder      string `json:"folder"`
+		Status      string `json:"status"`
+		Version     int    `json:"version"`
+		FromVersion int    `json:"fromVersion"`
+		ToVersion   int    `json:"toVersion"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &in); err != nil {
@@ -145,6 +150,99 @@ func (s *Server) toolAppState(ctx context.Context, raw json.RawMessage) *CallToo
 			"authStatus":    "authenticated",
 			"remoteHost":    resolved.BaseURL,
 			"comments":      formatCommentItems(cResp.Items),
+		})
+
+	case "remote_projects":
+		client, resolved, err := s.resolveRemoteClient("")
+		if err != nil {
+			return toolOK("unauthenticated", s.unauthenticatedSnapshot(wsInfo, st, err))
+		}
+		offset := 0
+		if v, err := strconv.Atoi(strings.TrimSpace(in.Cursor)); err == nil && v >= 0 {
+			offset = v
+		}
+		resp, err := client.ListProjectsFiltered(ctx, publisher.ListProjectsFilter{
+			Query:  strings.TrimSpace(in.Query),
+			Folder: strings.TrimSpace(in.Folder),
+			Status: strings.TrimSpace(in.Status),
+			Limit:  50,
+			Offset: offset,
+		})
+		if err != nil {
+			return s.toolErrorFromErr(err)
+		}
+		projects := make([]map[string]any, 0, len(resp.Items))
+		for _, p := range resp.Items {
+			projects = append(projects, formatProjectSummary(resolved.BaseURL, p))
+		}
+		nextCursor := ""
+		if offset+len(resp.Items) < resp.Total {
+			nextCursor = strconv.Itoa(offset + len(resp.Items))
+		}
+		return toolOK("remote projects loaded", map[string]any{
+			"authenticated":  true,
+			"connected":      true,
+			"authStatus":     "authenticated",
+			"remoteHost":     resolved.BaseURL,
+			"remoteProjects": projects,
+			"remoteFolders":  resp.Folders,
+			"tags":           resp.Tags,
+			"total":          resp.Total,
+			"nextCursor":     nextCursor,
+		})
+
+	case "remote_detail":
+		slug := strings.TrimSpace(in.ProjectSlug)
+		if slug == "" {
+			slug = st.UIPrefs.LastProjectSlug
+		}
+		if slug == "" {
+			return toolError("ERR_VALIDATION", "projectSlug is required for remote_detail", false, "")
+		}
+		client, resolved, err := s.resolveRemoteClient("")
+		if err != nil {
+			return toolOK("unauthenticated", s.unauthenticatedSnapshot(wsInfo, st, err))
+		}
+		slice, err := s.loadProjectDetailSlice(ctx, client, resolved.BaseURL, slug)
+		if err != nil {
+			return s.toolErrorFromErr(err)
+		}
+		if brief, err := client.GetSpecBrief(ctx, slug, in.Version); err == nil {
+			slice["specBrief"] = brief
+		}
+		if pages, err := client.GetPages(ctx, slug, in.Version); err == nil {
+			slice["siteMap"] = pages
+		}
+		slice["authenticated"] = true
+		slice["connected"] = true
+		slice["authStatus"] = "authenticated"
+		slice["remoteHost"] = resolved.BaseURL
+		slice["activeDetail"] = s.buildActiveDetail(slug, slice)
+		return toolOK("remote detail loaded", slice)
+
+	case "remote_diff":
+		slug := strings.TrimSpace(in.ProjectSlug)
+		if slug == "" {
+			slug = st.UIPrefs.LastProjectSlug
+		}
+		if slug == "" {
+			return toolError("ERR_VALIDATION", "projectSlug is required for remote_diff", false, "")
+		}
+		client, resolved, err := s.resolveRemoteClient("")
+		if err != nil {
+			return toolOK("unauthenticated", s.unauthenticatedSnapshot(wsInfo, st, err))
+		}
+		diff, err := client.DiffVersions(ctx, slug, in.FromVersion, in.ToVersion)
+		if err != nil {
+			return s.toolErrorFromErr(err)
+		}
+		return toolOK("remote diff loaded", map[string]any{
+			"authenticated": true,
+			"connected":     true,
+			"authStatus":    "authenticated",
+			"remoteHost":    resolved.BaseURL,
+			"projectSlug":   slug,
+			"diff":          diff,
 		})
 
 	default:
@@ -402,6 +500,81 @@ func (s *Server) toolAppAction(ctx context.Context, raw json.RawMessage) *CallTo
 		wsInfo := s.inspectWorkspace(ctx)
 		snap := s.buildBootstrapSnapshot(ctx, "", "overview", wsInfo, st)
 		return toolOK("已删除项目", snap)
+
+	case "select_remote_project":
+		var p struct {
+			ProjectSlug string `json:"projectSlug"`
+			Version     int    `json:"version"`
+		}
+		if err := json.Unmarshal(payload, &p); err != nil || strings.TrimSpace(p.ProjectSlug) == "" {
+			return toolError("ERR_VALIDATION", "projectSlug is required for select_remote_project", false, "")
+		}
+		slug := strings.TrimSpace(p.ProjectSlug)
+		_, _ = s.state.Update(func(cur *PluginState) {
+			cur.UIPrefs.LastProjectSlug = slug
+		})
+		client, resolved, err := s.resolveRemoteClient("")
+		if err != nil {
+			return s.toolErrorFromErr(err)
+		}
+		slice, err := s.loadProjectDetailSlice(ctx, client, resolved.BaseURL, slug)
+		if err != nil {
+			return s.toolErrorFromErr(err)
+		}
+		if brief, err := client.GetSpecBrief(ctx, slug, p.Version); err == nil {
+			slice["specBrief"] = brief
+		}
+		if pages, err := client.GetPages(ctx, slug, p.Version); err == nil {
+			slice["siteMap"] = pages
+		}
+		slice["authenticated"] = true
+		slice["connected"] = true
+		slice["authStatus"] = "authenticated"
+		slice["remoteHost"] = resolved.BaseURL
+		slice["activeDetail"] = s.buildActiveDetail(slug, slice)
+		return toolOK("已切换远端项目", slice)
+
+	case "create_annotation":
+		var m map[string]any
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return toolError("ERR_INVALID_REQUEST", "invalid payload for create_annotation", false, "")
+		}
+		m["action"] = "create"
+		b, _ := json.Marshal(m)
+		return s.toolAnnotate(ctx, b)
+
+	case "reply_comment":
+		var m map[string]any
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return toolError("ERR_INVALID_REQUEST", "invalid payload for reply_comment", false, "")
+		}
+		m["action"] = "reply"
+		b, _ := json.Marshal(m)
+		return s.toolAnnotate(ctx, b)
+
+	case "update_demand_status":
+		var m map[string]any
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return toolError("ERR_INVALID_REQUEST", "invalid payload for update_demand_status", false, "")
+		}
+		m["action"] = "set_status"
+		b, _ := json.Marshal(m)
+		return s.toolAnnotate(ctx, b)
+
+	case "upsert_page_spec":
+		var m map[string]any
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return toolError("ERR_INVALID_REQUEST", "invalid payload for upsert_page_spec", false, "")
+		}
+		m["action"] = "upsert_page_spec"
+		b, _ := json.Marshal(m)
+		return s.toolAnnotate(ctx, b)
+
+	case "pull_project":
+		return s.toolPull(ctx, payload)
+
+	case "diff_versions":
+		return s.toolDiffVersions(ctx, payload)
 
 	default:
 		return toolError("ERR_VALIDATION", "unsupported app action: "+in.Action, false, "")
@@ -725,6 +898,7 @@ func (s *Server) buildBootstrapSnapshot(ctx context.Context, preferredSlug, tab 
 	authStatus := "unauthenticated"
 	errMsg := ""
 	projects := []map[string]any{}
+	remoteFolders := []string{}
 
 	if connected {
 		remoteBase = config.NormalizeBaseURL(resolved.BaseURL)
@@ -740,6 +914,9 @@ func (s *Server) buildBootstrapSnapshot(ctx context.Context, preferredSlug, tab 
 			}
 		} else {
 			authStatus = "authenticated"
+			if len(listResp.Folders) > 0 {
+				remoteFolders = append(remoteFolders, listResp.Folders...)
+			}
 			for _, p := range listResp.Items {
 				remoteBySlug[p.Slug] = p
 				projects = append(projects, formatProjectSummary(resolved.BaseURL, p))
@@ -811,6 +988,11 @@ func (s *Server) buildBootstrapSnapshot(ctx context.Context, preferredSlug, tab 
 		activeProtoID, _ = protoItems[0]["id"].(string)
 	}
 
+	defaultMode := "product"
+	if len(protoItems) == 0 && connected && authStatus == "authenticated" {
+		defaultMode = "dev"
+	}
+
 	snap := map[string]any{
 		"authenticated":  connected && authStatus == "authenticated",
 		"connected":      connected && authStatus == "authenticated",
@@ -818,10 +1000,13 @@ func (s *Server) buildBootstrapSnapshot(ctx context.Context, preferredSlug, tab 
 		"remoteHost":     remoteBase,
 		"previewOrigin":  origin,
 		"activeTab":      tab,
+		"defaultMode":    defaultMode,
 		"uiPrefs":        st.UIPrefs,
 		"workspace":      wsInfo,
 		"localWorkspace": wsInfo,
 		"projects":       projects,
+		"remoteProjects": projects,
+		"remoteFolders":  remoteFolders,
 		"prototypes":     protoItems,
 		"activeProtoId":  activeProtoID,
 	}

@@ -21,6 +21,8 @@ const (
 	ErrVersionNotFound        = "ERR_VERSION_NOT_FOUND"
 	ErrShareNotFound          = "ERR_SHARE_NOT_FOUND"
 	ErrCommentNotFound        = "ERR_COMMENT_NOT_FOUND"
+	ErrPageSpecNotFound       = "ERR_PAGE_SPEC_NOT_FOUND"
+	ErrWebhookNotFound        = "ERR_WEBHOOK_NOT_FOUND"
 	ErrTokenNotFound          = "ERR_TOKEN_NOT_FOUND"
 	ErrBlobNotFound           = "ERR_BLOB_NOT_FOUND"
 	ErrProjectExpired         = "ERR_PROJECT_EXPIRED"
@@ -60,6 +62,8 @@ var errorSpecs = map[string]errorSpec{
 	ErrVersionNotFound:        {http.StatusNotFound, false, "version not found"},
 	ErrShareNotFound:          {http.StatusNotFound, false, "share link not found"},
 	ErrCommentNotFound:        {http.StatusNotFound, false, "comment not found"},
+	ErrPageSpecNotFound:       {http.StatusNotFound, false, "page spec not found"},
+	ErrWebhookNotFound:        {http.StatusNotFound, false, "webhook not found"},
 	ErrTokenNotFound:          {http.StatusNotFound, false, "api token not found"},
 	ErrBlobNotFound:           {http.StatusNotFound, false, "blob not found"},
 	ErrProjectExpired:         {http.StatusGone, false, "project or share link has expired"},

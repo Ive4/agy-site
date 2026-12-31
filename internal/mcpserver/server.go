@@ -601,6 +601,16 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (*
 		res = s.toolLocalPreview(ctx, args)
 	case "devsite_list_comments":
 		res = s.toolListComments(ctx, args)
+	case "devsite_get_spec":
+		res = s.toolGetSpec(ctx, args)
+	case "devsite_read_page":
+		res = s.toolReadPage(ctx, args)
+	case "devsite_diff_versions":
+		res = s.toolDiffVersions(ctx, args)
+	case "devsite_pull":
+		res = s.toolPull(ctx, args)
+	case "devsite_annotate":
+		res = s.toolAnnotate(ctx, args)
 	case "devsite_app_state":
 		res = s.toolAppState(ctx, args)
 	case "devsite_app_action":

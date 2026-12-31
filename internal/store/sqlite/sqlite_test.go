@@ -2,6 +2,9 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -372,5 +375,276 @@ func TestLocalStoreCRUD(t *testing.T) {
 	hist, _ = ls.ListLocalPublishHistory(ctx, "loc_1", 10)
 	if len(hist) != 0 {
 		t.Errorf("expected publish history cascade deleted, got %d", len(hist))
+	}
+}
+
+func TestV2MigrationAndCollabRepositories(t *testing.T) {
+	ctx := context.Background()
+	st := openTestServerStore(t)
+
+	// Verify user_version reached 2.
+	var uv int
+	if err := st.rdb.QueryRowContext(ctx, "PRAGMA user_version").Scan(&uv); err != nil || uv != 2 {
+		t.Fatalf("PRAGMA user_version = (%d, %v), want 2", uv, err)
+	}
+
+	// Projects with folder, tags, demand_status, spec_markdown.
+	p1 := &domain.Project{
+		ID: "prj_c1", Slug: "billing-v2", Name: "Billing V2",
+		Folder: "Finance", Tags: []string{"b2b", "billing"}, DemandStatus: domain.DemandReview,
+		SpecMarkdown: "# Billing PRD\nSupport annual invoicing.", AccessMode: domain.AccessPublic,
+	}
+	p2 := &domain.Project{
+		ID: "prj_c2", Slug: "onboarding-flow", Name: "Onboarding Flow",
+		Folder: "Growth", Tags: []string{"growth", "b2b"}, DemandStatus: domain.DemandApproved,
+		AccessMode: domain.AccessPublic,
+	}
+	if err := st.CreateProject(ctx, p1); err != nil {
+		t.Fatalf("CreateProject p1 failed: %v", err)
+	}
+	if err := st.CreateProject(ctx, p2); err != nil {
+		t.Fatalf("CreateProject p2 failed: %v", err)
+	}
+
+	// Filter by folder, tag, demand_status.
+	items, total, err := st.ListProjects(ctx, store.ListProjectsFilter{Folder: "Finance"})
+	if err != nil || total != 1 || items[0].Slug != "billing-v2" {
+		t.Fatalf("filter folder = (%+v, %d, %v)", items, total, err)
+	}
+	items, total, err = st.ListProjects(ctx, store.ListProjectsFilter{Tag: "b2b"})
+	if err != nil || total != 2 {
+		t.Fatalf("filter tag = (len=%d, total=%d, err=%v)", len(items), total, err)
+	}
+	items, total, err = st.ListProjects(ctx, store.ListProjectsFilter{DemandStatus: domain.DemandApproved})
+	if err != nil || total != 1 || items[0].Slug != "onboarding-flow" {
+		t.Fatalf("filter demand_status = (%+v, %d, %v)", items, total, err)
+	}
+	folders, tags, err := st.ListProjectFacets(ctx)
+	if err != nil {
+		t.Fatalf("ListProjectFacets failed: %v", err)
+	}
+	if len(folders) != 2 || folders[0] != "Finance" || folders[1] != "Growth" {
+		t.Errorf("folders = %v, want [Finance Growth]", folders)
+	}
+	if len(tags) != 3 || tags[0] != "b2b" || tags[1] != "billing" || tags[2] != "growth" {
+		t.Errorf("tags = %v, want [b2b billing growth]", tags)
+	}
+
+	// Create two versions for inheritance tests.
+	h := strings.Repeat("d", 64)
+	_ = st.UpsertBlob(ctx, &domain.Blob{SHA256: h, SizeBytes: 12, StorageKey: "blobs/dd/dd/" + h})
+	m, _ := domain.ComputeManifestSHA256([]domain.ManifestEntry{{RelPath: "index.html", SHA256: h, SizeBytes: 12}})
+	_ = st.CreateVersionWithFiles(ctx, &domain.Version{
+		ID: "ver_c1", ProjectID: p1.ID, VersionNum: 1, EntryPath: "index.html",
+		FileCount: 1, TotalBytes: 12, ManifestSHA256: m, SourceType: domain.SourceSingleHTML,
+	}, []domain.VersionFile{{RelPath: "index.html", SHA256: h, SizeBytes: 12, ContentType: "text/html"}})
+	_ = st.CreateVersionWithFiles(ctx, &domain.Version{
+		ID: "ver_c2", ProjectID: p1.ID, VersionNum: 2, EntryPath: "index.html",
+		FileCount: 1, TotalBytes: 12, ManifestSHA256: m, SourceType: domain.SourceSingleHTML,
+	}, []domain.VersionFile{{RelPath: "index.html", SHA256: h, SizeBytes: 12, ContentType: "text/html"}})
+
+	// Persistent spec pin on v1 + reply + non-persistent review comment on v1 + review on v2.
+	ax, ay, aw, ah := 0.1, 0.2, 0.3, 0.15
+	cSpec := &domain.Comment{
+		ID: "cmt_s1", ProjectID: p1.ID, VersionID: "ver_c1", PagePath: "index.html",
+		Kind: domain.CommentKindSpec, Category: domain.CommentCategoryBusinessRule,
+		AuthorName: "PM", AuthorRole: domain.AuthorRolePM,
+		Body: "Total must include tax", AnchorX: &ax, AnchorY: &ay, AnchorW: &aw, AnchorH: &ah,
+		AnchorLabel: "Invoice Total", Persistent: true,
+	}
+	if err := st.CreateComment(ctx, cSpec); err != nil {
+		t.Fatalf("CreateComment cSpec failed: %v", err)
+	}
+	if cSpec.PinNumber != 1 {
+		t.Fatalf("expected auto pin_number=1, got %d", cSpec.PinNumber)
+	}
+
+	parentID := cSpec.ID
+	cReply := &domain.Comment{
+		ID: "cmt_r1", ProjectID: p1.ID, VersionID: "ver_c1", PagePath: "index.html",
+		Kind: domain.CommentKindReview, Category: domain.CommentCategoryQuestion,
+		ParentID: &parentID, AuthorName: "Dev", AuthorRole: domain.AuthorRoleDev,
+		Body: "Confirm VAT rounding mode",
+	}
+	if err := st.CreateComment(ctx, cReply); err != nil {
+		t.Fatalf("CreateComment cReply failed: %v", err)
+	}
+	if cReply.PinNumber != 0 {
+		t.Errorf("reply should keep pin_number=0, got %d", cReply.PinNumber)
+	}
+
+	cRevV1 := &domain.Comment{
+		ID: "cmt_v1", ProjectID: p1.ID, VersionID: "ver_c1", PagePath: "index.html",
+		AuthorName: "Reviewer", Body: "Legacy spacing comment",
+	}
+	if err := st.CreateComment(ctx, cRevV1); err != nil {
+		t.Fatal(err)
+	}
+	if cRevV1.PinNumber != 2 {
+		t.Errorf("expected second top-level pin_number=2, got %d", cRevV1.PinNumber)
+	}
+
+	cRevV2 := &domain.Comment{
+		ID: "cmt_v2", ProjectID: p1.ID, VersionID: "ver_c2", PagePath: "index.html",
+		AuthorName: "AI", AuthorRole: domain.AuthorRoleAI, Body: "Checked v2 contrast",
+	}
+	if err := st.CreateComment(ctx, cRevV2); err != nil {
+		t.Fatal(err)
+	}
+
+	// IncludeInherited=false on v2 returns only cRevV2.
+	list, total, err := st.ListComments(ctx, p1.ID, store.ListCommentsFilter{VersionID: "ver_c2"})
+	if err != nil || total != 1 || list[0].ID != "cmt_v2" {
+		t.Fatalf("v2 comments without inherit = (%+v, total=%d, err=%v)", list, total, err)
+	}
+	// IncludeInherited=true on v2 returns cRevV2 + persistent cSpec + its reply cReply (not cRevV1).
+	list, total, err = st.ListComments(ctx, p1.ID, store.ListCommentsFilter{VersionID: "ver_c2", IncludeInherited: true})
+	if err != nil || total != 3 {
+		t.Fatalf("v2 comments with inherit = (len=%d, total=%d, err=%v)", len(list), total, err)
+	}
+	// UpdateComment
+	cSpec.Body = "Total must include tax and discount"
+	cSpec.AnchorLabel = "Grand Total"
+	cSpec.Category = domain.CommentCategoryAPI
+	if err := st.UpdateComment(ctx, cSpec); err != nil {
+		t.Fatalf("UpdateComment failed: %v", err)
+	}
+	gotSpec, err := st.GetCommentByID(ctx, cSpec.ID)
+	if err != nil || gotSpec.AnchorLabel != "Grand Total" || gotSpec.Category != domain.CommentCategoryAPI {
+		t.Fatalf("GetCommentByID after update = (%+v, %v)", gotSpec, err)
+	}
+
+	// PageSpecs upsert & ID preservation
+	ps := &domain.PageSpec{
+		ID: "ps_1", ProjectID: p1.ID, PagePath: "index.html",
+		Title: "Overview", SpecMarkdown: "## Rules\n- Show balance",
+	}
+	if err := st.UpsertPageSpec(ctx, ps); err != nil {
+		t.Fatalf("UpsertPageSpec insert failed: %v", err)
+	}
+	psUpdate := &domain.PageSpec{
+		ID: "ps_new_ignored", ProjectID: p1.ID, PagePath: "index.html",
+		Title: "Overview v2", SpecMarkdown: "## Rules\n- Show net balance",
+	}
+	if err := st.UpsertPageSpec(ctx, psUpdate); err != nil {
+		t.Fatalf("UpsertPageSpec update failed: %v", err)
+	}
+	if psUpdate.ID != "ps_1" {
+		t.Errorf("UpsertPageSpec changed ID to %q, want ps_1", psUpdate.ID)
+	}
+	allPS, err := st.ListPageSpecs(ctx, p1.ID)
+	if err != nil || len(allPS) != 1 || allPS[0].Title != "Overview v2" {
+		t.Fatalf("ListPageSpecs = (%+v, %v)", allPS, err)
+	}
+	if err := st.DeletePageSpec(ctx, p1.ID, "index.html"); err != nil {
+		t.Fatalf("DeletePageSpec failed: %v", err)
+	}
+	if _, err := st.GetPageSpec(ctx, p1.ID, "index.html"); !domain.IsCode(err, domain.ErrPageSpecNotFound) {
+		t.Fatalf("expected ERR_PAGE_SPEC_NOT_FOUND, got %v", err)
+	}
+
+	// Webhooks CRUD & event filtering
+	wh1 := &domain.Webhook{
+		ID: "wh_1", Name: "Feishu Pub", URL: "https://open.feishu.cn/hook/abc",
+		Provider: domain.WebhookFeishu, Events: []string{"version.published"}, Enabled: true,
+	}
+	wh2 := &domain.Webhook{
+		ID: "wh_2", Name: "Disabled Hook", URL: "https://hooks.example.com/off",
+		Provider: domain.WebhookGeneric, Events: []string{"version.published", "comment.created"}, Secret: "sec123", Enabled: false,
+	}
+	if err := st.CreateWebhook(ctx, wh1); err != nil {
+		t.Fatalf("CreateWebhook wh1 failed: %v", err)
+	}
+	if err := st.CreateWebhook(ctx, wh2); err != nil {
+		t.Fatalf("CreateWebhook wh2 failed: %v", err)
+	}
+	pubHooks, err := st.ListEnabledWebhooksForEvent(ctx, "version.published")
+	if err != nil || len(pubHooks) != 1 || pubHooks[0].ID != "wh_1" {
+		t.Fatalf("ListEnabledWebhooksForEvent = (%+v, %v)", pubHooks, err)
+	}
+	wh2.Enabled = true
+	if err := st.UpdateWebhook(ctx, wh2); err != nil {
+		t.Fatalf("UpdateWebhook failed: %v", err)
+	}
+	pubHooks, _ = st.ListEnabledWebhooksForEvent(ctx, "version.published")
+	if len(pubHooks) != 2 {
+		t.Fatalf("expected 2 enabled webhooks after update, got %d", len(pubHooks))
+	}
+	if err := st.DeleteWebhook(ctx, "wh_1"); err != nil {
+		t.Fatalf("DeleteWebhook failed: %v", err)
+	}
+	if _, err := st.GetWebhookByID(ctx, "wh_1"); !domain.IsCode(err, domain.ErrWebhookNotFound) {
+		t.Fatalf("expected ERR_WEBHOOK_NOT_FOUND, got %v", err)
+	}
+}
+
+func TestV1ToV2UpgradePreservesExistingData(t *testing.T) {
+	ctx := context.Background()
+	dbDir := t.TempDir()
+	dbPath := filepath.Join(dbDir, "legacy_v1.db")
+
+	// Simulate an existing v1 database with only migration 0001 applied and pre-existing rows.
+	wdb, rdb, shared, err := openPools(dbPath)
+	if err != nil {
+		t.Fatalf("openPools failed: %v", err)
+	}
+	v1Raw, err := serverMigrationsFS.ReadFile("migrations/server/0001_initial_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1SQL := strings.ReplaceAll(string(v1Raw), "\r\n", "\n")
+	if _, err := wdb.ExecContext(ctx, v1SQL); err != nil {
+		t.Fatalf("apply v1 schema failed: %v", err)
+	}
+	sum := sha256.Sum256([]byte(v1SQL))
+	if _, err := wdb.ExecContext(ctx,
+		`INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (1, '0001_initial_schema.sql', ?, '2026-01-01T00:00:00Z')`,
+		hex.EncodeToString(sum[:]),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wdb.ExecContext(ctx, `PRAGMA user_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wdb.ExecContext(ctx, `INSERT INTO projects (id, slug, name, description) VALUES ('prj_leg', 'legacy-app', 'Legacy App', 'v1 desc')`); err != nil {
+		t.Fatal(err)
+	}
+	mHash := strings.Repeat("e", 64)
+	if _, err := wdb.ExecContext(ctx, `INSERT INTO versions (id, project_id, version_num, file_count, total_bytes, manifest_sha256) VALUES ('ver_leg', 'prj_leg', 1, 0, 0, ?)`, mHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wdb.ExecContext(ctx, `INSERT INTO comments (id, project_id, version_id, page_path, author_name, body, created_at) VALUES ('cmt_leg', 'prj_leg', 'ver_leg', 'index.html', 'OldUser', 'Old note', '2026-02-03T04:05:06Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := closePools(wdb, rdb, shared); err != nil {
+		t.Fatal(err)
+	}
+
+	// Open via OpenServerDB: should back up v1 DB and upgrade cleanly to v2.
+	st, err := OpenServerDB(dbPath)
+	if err != nil {
+		t.Fatalf("OpenServerDB upgrade failed: %v", err)
+	}
+	defer st.Close()
+
+	backups, err := os.ReadDir(filepath.Join(dbDir, "backups"))
+	if err != nil || len(backups) == 0 {
+		t.Fatalf("expected pre-migration backup in backups/, got %v (err=%v)", backups, err)
+	}
+
+	proj, err := st.GetProjectByID(ctx, "prj_leg")
+	if err != nil {
+		t.Fatalf("GetProjectByID legacy failed: %v", err)
+	}
+	if proj.DemandStatus != domain.DemandDraft || proj.Folder != "" || len(proj.Tags) != 0 || proj.SpecMarkdown != "" {
+		t.Fatalf("unexpected legacy project defaults: %+v", proj)
+	}
+
+	cmt, err := st.GetCommentByID(ctx, "cmt_leg")
+	if err != nil {
+		t.Fatalf("GetCommentByID legacy failed: %v", err)
+	}
+	if cmt.Kind != domain.CommentKindReview || cmt.Category != domain.CommentCategoryGeneral || cmt.AuthorRole != domain.AuthorRoleReviewer || !cmt.UpdatedAt.Equal(cmt.CreatedAt) {
+		t.Fatalf("unexpected legacy comment defaults: %+v", cmt)
 	}
 }

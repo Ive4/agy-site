@@ -76,10 +76,92 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
+  const DEMAND_STATUS_META = {
+    draft: { label: '草稿', cls: 'badge' },
+    review: { label: '评审中', cls: 'badge warn' },
+    approved: { label: '已定稿', cls: 'badge ok' },
+    archived: { label: '已归档', cls: 'badge archived' },
+  };
+
+  const COMMENT_CATEGORY_LABELS = {
+    general: '通用',
+    business_rule: '业务规则',
+    interaction: '交互逻辑',
+    api: '接口约束',
+    edge_case: '异常态',
+    design: '视觉备注',
+    question: '研发疑问',
+  };
+
+  const AUTHOR_ROLE_LABELS = {
+    pm: '产品',
+    dev: '研发',
+    reviewer: '评审',
+    ai: 'AI',
+  };
+
+  const WEBHOOK_PROVIDER_LABELS = {
+    feishu: '飞书',
+    wecom: '企业微信',
+    dingtalk: '钉钉',
+    generic: '通用 Webhook',
+  };
+
+  const WEBHOOK_EVENT_OPTIONS = [
+    { k: 'version.published', l: '新版本发布' },
+    { k: 'project.status_changed', l: '需求状态变更' },
+    { k: 'comment.created', l: '新增批注/回复' },
+  ];
+
+  const TOKEN_PRESETS = {
+    pm: { label: '产品发布 Token (read,publish,comment)', scopes: ['read', 'publish', 'comment'] },
+    dev: { label: '研发只读与批注 Token (read,comment)', scopes: ['read', 'comment'] },
+    admin: { label: '全权管理 Token (read,publish,comment,admin)', scopes: ['read', 'publish', 'comment', 'admin'] },
+  };
+
   function accessBadge(mode) {
     if (mode === 'password') return el('span', { class: 'badge warn' }, '口令保护');
     if (mode === 'token') return el('span', { class: 'badge accent' }, 'Token/短链');
     return el('span', { class: 'badge ok' }, '公开');
+  }
+
+  function demandStatusBadge(status) {
+    const key = status || 'draft';
+    const m = DEMAND_STATUS_META[key] || DEMAND_STATUS_META.draft;
+    return el('span', { class: m.cls }, m.label);
+  }
+
+  function commentKindBadge(kind) {
+    if (kind === 'spec') return el('span', { class: 'badge spec' }, '需求说明');
+    return el('span', { class: 'badge review-kind' }, '评审讨论');
+  }
+
+  function categoryLabel(cat) {
+    return COMMENT_CATEGORY_LABELS[cat] || cat || '通用';
+  }
+
+  function parseTagsInput(raw) {
+    const seen = new Set();
+    const out = [];
+    for (const part of String(raw || '').split(/[,，]/)) {
+      const t = part.trim();
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+    }
+    return out;
+  }
+
+  function renderUnifiedDiffEl(unifiedDiff) {
+    const box = el('div', { class: 'diff-box' });
+    for (const line of String(unifiedDiff || '').split('\n')) {
+      let cls = 'diff-line';
+      if (line.startsWith('+') && !line.startsWith('+++')) cls += ' add';
+      else if (line.startsWith('-') && !line.startsWith('---')) cls += ' del';
+      else if (line.startsWith('@@')) cls += ' hunk';
+      box.appendChild(el('div', { class: cls }, line || ' '));
+    }
+    return box;
   }
 
   const root = document.getElementById('app');
@@ -120,10 +202,17 @@
     viewMode: storageGet('devsite:admin-view') || 'grid',
     searchQuery: '',
     accessFilter: 'all',
+    folderFilter: 'all',
+    demandStatusFilter: 'all',
+    tagFilter: 'all',
+    availableFolders: [],
+    availableTags: [],
     projects: [],
     detailSlug: '',
-    detailTab: 'versions', // versions | files | shares | comments
+    detailTab: 'versions', // versions | prd | files | shares | comments
     detailProject: null,
+    prdDraft: null,
+    prdSaving: false,
     versions: [],
     filesVersion: null,
     files: [],
@@ -134,6 +223,7 @@
     shares: [],
     comments: [],
     commentFilter: 'all',
+    commentKindFilter: 'all',
     // upload
     uploadFile: null,
     uploadSlug: '',
@@ -148,8 +238,10 @@
     uploadReceipt: null,
     uploadBusy: false,
     // settings
-    settingsTab: 'tokens', // tokens | system | gc | audit
+    settingsTab: 'tokens', // tokens | webhooks | mcp | system | gc | audit
+    tokenPreset: 'pm',
     tokens: [],
+    webhooks: [],
     gcReport: null,
     gcBusy: false,
     auditLogs: [],
@@ -220,13 +312,13 @@
     return data;
   }
 
-  function openModal(title, contentNode, onClose) {
+  function openModal(title, contentNode, onClose, opts = {}) {
     document.querySelectorAll('.modal-backdrop').forEach((n) => n.remove());
     const close = () => { backdrop.remove(); if (onClose) onClose(); };
     const closeBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '关闭');
     closeBtn.addEventListener('click', close);
     const backdrop = el('div', { class: 'modal-backdrop', role: 'dialog', 'aria-modal': 'true' },
-      el('div', { class: 'modal' },
+      el('div', { class: opts.wide ? 'modal wide' : 'modal' },
         el('div', { class: 'row', style: 'justify-content:space-between;' }, el('strong', { style: 'font-size:15px;' }, title), closeBtn),
         contentNode,
       ),
@@ -291,6 +383,14 @@
     try {
       const data = await api('/api/v1/projects?limit=100');
       state.projects = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+      const folderSet = new Set(Array.isArray(data.folders) ? data.folders : []);
+      const tagSet = new Set(Array.isArray(data.tags) ? data.tags : []);
+      for (const p of state.projects) {
+        if (p.folder) folderSet.add(p.folder);
+        if (Array.isArray(p.tags)) for (const t of p.tags) if (t) tagSet.add(t);
+      }
+      state.availableFolders = Array.from(folderSet).sort();
+      state.availableTags = Array.from(tagSet).sort();
     } catch (e) { showToast(e.message); }
     render();
   }
@@ -302,9 +402,15 @@
         api(`/api/v1/projects/${encodeURIComponent(slug)}`),
         api(`/api/v1/projects/${encodeURIComponent(slug)}/versions`),
         api(`/api/v1/projects/${encodeURIComponent(slug)}/shares`).catch(() => ({ items: [] })),
-        api(`/api/v1/projects/${encodeURIComponent(slug)}/comments`).catch(() => ({ items: [] })),
+        api(`/api/v1/projects/${encodeURIComponent(slug)}/comments?include_inherited=true`).catch(() => ({ items: [] })),
       ]);
       state.detailProject = proj;
+      state.prdDraft = {
+        folder: proj.folder || '',
+        tags: Array.isArray(proj.tags) ? proj.tags.join(', ') : '',
+        demand_status: proj.demand_status || 'draft',
+        spec_markdown: proj.spec_markdown || '',
+      };
       state.versions = Array.isArray(vers.items) ? vers.items : (Array.isArray(vers) ? vers : []);
       state.shares = Array.isArray(shrs.items) ? shrs.items : (Array.isArray(shrs) ? shrs : []);
       state.comments = Array.isArray(cmts.items) ? cmts.items : (Array.isArray(cmts) ? cmts : []);
@@ -363,12 +469,56 @@
       if (state.settingsTab === 'tokens') {
         const d = await api('/api/v1/tokens');
         state.tokens = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
+      } else if (state.settingsTab === 'webhooks') {
+        const d = await api('/api/v1/webhooks');
+        state.webhooks = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
       } else if (state.settingsTab === 'audit') {
         const d = await api('/api/v1/admin/audit-logs?limit=50');
         state.auditLogs = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
       }
     } catch (e) { showToast(e.message); }
     render();
+  }
+
+  async function showVersionDiffModal(slug, fromVer, toVer) {
+    const body = el('div', { class: 'col' }, el('div', { class: 'muted' }, `正在对比 v${fromVer} → v${toVer}…`));
+    openModal(`版本对比 v${fromVer} → v${toVer}`, body, undefined, { wide: true });
+    try {
+      const diff = await api(`/api/v1/projects/${encodeURIComponent(slug)}/diff?from=${encodeURIComponent(fromVer)}&to=${encodeURIComponent(toVer)}`);
+      const sum = diff.summary || {};
+      const csum = diff.comments || {};
+      const files = Array.isArray(diff.files) ? diff.files : [];
+      const changedFiles = files.filter((f) => f.status !== 'unchanged');
+
+      body.replaceChildren(
+        el('div', { class: 'row' },
+          el('span', { class: 'badge ok' }, `新增 ${sum.added ?? 0}`),
+          el('span', { class: 'badge warn' }, `修改 ${sum.modified ?? 0}`),
+          el('span', { class: 'badge danger' }, `删除 ${sum.removed ?? 0}`),
+          el('span', { class: 'badge' }, `未变 ${sum.unchanged ?? 0}`),
+        ),
+        (csum.added_specs || csum.resolved_specs || csum.added_reviews || csum.resolved_reviews)
+          ? el('div', { class: 'banner' },
+              `批注变更：新增需求 ${csum.added_specs ?? 0} / 解决需求 ${csum.resolved_specs ?? 0} · 新增评审 ${csum.added_reviews ?? 0} / 解决评审 ${csum.resolved_reviews ?? 0}`)
+          : null,
+        changedFiles.length
+          ? el('div', { class: 'col' },
+              ...changedFiles.map((f) => el('div', { class: 'col', style: 'gap:4px;' },
+                el('div', { class: 'row' },
+                  el('span', { class: `badge ${f.status === 'added' ? 'ok' : f.status === 'removed' ? 'danger' : 'warn'}` },
+                    f.status === 'added' ? '新增' : f.status === 'removed' ? '删除' : '修改'),
+                  el('span', { class: 'mono' }, f.rel_path),
+                  f.role ? el('span', { class: 'chip' }, f.role) : null,
+                  f.diff_note ? el('span', { class: 'muted' }, f.diff_note) : null,
+                ),
+                f.unified_diff ? renderUnifiedDiffEl(f.unified_diff) : null,
+              )),
+            )
+          : el('div', { class: 'empty' }, '两个版本间无文件变更'),
+      );
+    } catch (e) {
+      body.replaceChildren(el('div', { class: 'banner error' }, `对比失败: ${e.message}`));
+    }
   }
 
   function renderLogin() {
@@ -473,6 +623,14 @@
   function showCreateProjectModal() {
     const slugIn = el('input', { class: 'input mono', type: 'text', placeholder: 'my-prototype' });
     const nameIn = el('input', { class: 'input', type: 'text', placeholder: '项目名称' });
+    const folderIn = el('input', { class: 'input', type: 'text', placeholder: '分组 / 空间（可选，如 交易链路）' });
+    const tagsIn = el('input', { class: 'input', type: 'text', placeholder: '标签（逗号分隔，如 H5, Q1）' });
+    const statusSel = el('select', { class: 'select' },
+      el('option', { value: 'draft' }, '草稿 (draft)'),
+      el('option', { value: 'review' }, '评审中 (review)'),
+      el('option', { value: 'approved' }, '已定稿 (approved)'),
+      el('option', { value: 'archived' }, '已归档 (archived)'),
+    );
     const accessSel = el('select', { class: 'select' },
       el('option', { value: 'password' }, '口令保护 (password)'),
       el('option', { value: 'public' }, '公开 (public)'),
@@ -492,6 +650,11 @@
     const form = el('form', { class: 'col' },
       el('div', { class: 'field' }, el('label', undefined, 'Slug（小写字母、数字、连字符）'), slugIn),
       el('div', { class: 'field' }, el('label', undefined, '项目名称'), nameIn),
+      el('div', { class: 'row' },
+        el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '分组 (folder)'), folderIn),
+        el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '需求状态'), statusSel),
+      ),
+      el('div', { class: 'field' }, el('label', undefined, '标签（逗号分隔）'), tagsIn),
       el('div', { class: 'row' },
         el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '访问策略'), accessSel),
         el('div', { class: 'field', style: 'flex:1;' }, el('label', undefined, '有效期'), ttlSel),
@@ -515,6 +678,9 @@
           body: {
             slug,
             name: nameIn.value.trim() || slug,
+            folder: folderIn.value.trim() || undefined,
+            tags: parseTagsInput(tagsIn.value),
+            demand_status: statusSel.value,
             access_mode: accessSel.value,
             password: pwdIn.value || undefined,
             ttl: ttlSel.value,
@@ -536,11 +702,18 @@
     const q = state.searchQuery.trim().toLowerCase();
     const list = state.projects.filter((p) => {
       if (state.accessFilter !== 'all' && p.access_mode !== state.accessFilter) return false;
+      if (state.demandStatusFilter !== 'all' && (p.demand_status || 'draft') !== state.demandStatusFilter) return false;
+      if (state.folderFilter !== 'all' && (p.folder || '') !== state.folderFilter) return false;
+      if (state.tagFilter !== 'all' && !(Array.isArray(p.tags) && p.tags.includes(state.tagFilter))) return false;
       if (!q) return true;
-      return (p.slug || '').toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q);
+      const inTags = Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase().includes(q));
+      return (p.slug || '').toLowerCase().includes(q)
+        || (p.name || '').toLowerCase().includes(q)
+        || (p.folder || '').toLowerCase().includes(q)
+        || inTags;
     });
 
-    const searchIn = el('input', { class: 'input', type: 'search', placeholder: '搜索项目名或 slug…', value: state.searchQuery, style: 'min-width:200px;' });
+    const searchIn = el('input', { class: 'input', type: 'search', placeholder: '搜索项目名、slug、分组或标签…', value: state.searchQuery, style: 'min-width:210px;' });
     searchIn.addEventListener('input', () => { state.searchQuery = searchIn.value; render(); });
 
     const filterSel = el('select', { class: 'select' },
@@ -567,13 +740,62 @@
       el('div', { class: 'toolbar-row' }, searchIn, filterSel, gridBtn, listBtn, newBtn, upBtn),
     );
 
+    const statusTabs = [
+      { k: 'all', l: '全部' },
+      { k: 'draft', l: '草稿' },
+      { k: 'review', l: '评审中' },
+      { k: 'approved', l: '已定稿' },
+      { k: 'archived', l: '已归档' },
+    ];
+    const filterPanel = el('div', { class: 'filter-panel' },
+      el('div', { class: 'filter-group' },
+        el('span', { class: 'filter-label' }, '需求状态'),
+        ...statusTabs.map((st) => {
+          const b = el('button', { class: `pill-btn ${state.demandStatusFilter === st.k ? 'active' : ''}`, type: 'button' }, st.l);
+          b.addEventListener('click', () => { state.demandStatusFilter = st.k; render(); });
+          return b;
+        }),
+      ),
+      state.availableFolders.length
+        ? el('div', { class: 'filter-group' },
+            el('span', { class: 'filter-label' }, '空间分组'),
+            (() => {
+              const b = el('button', { class: `pill-btn ${state.folderFilter === 'all' ? 'active' : ''}`, type: 'button' }, '全部');
+              b.addEventListener('click', () => { state.folderFilter = 'all'; render(); });
+              return b;
+            })(),
+            ...state.availableFolders.map((f) => {
+              const b = el('button', { class: `pill-btn ${state.folderFilter === f ? 'active' : ''}`, type: 'button' }, f);
+              b.addEventListener('click', () => { state.folderFilter = f; render(); });
+              return b;
+            }),
+          )
+        : null,
+      state.availableTags.length
+        ? el('div', { class: 'filter-group' },
+            el('span', { class: 'filter-label' }, '标签'),
+            (() => {
+              const b = el('button', { class: `pill-btn ${state.tagFilter === 'all' ? 'active' : ''}`, type: 'button' }, '全部');
+              b.addEventListener('click', () => { state.tagFilter = 'all'; render(); });
+              return b;
+            })(),
+            ...state.availableTags.map((t) => {
+              const b = el('button', { class: `pill-btn ${state.tagFilter === t ? 'active' : ''}`, type: 'button' }, `#${t}`);
+              b.addEventListener('click', () => { state.tagFilter = t; render(); });
+              return b;
+            }),
+          )
+        : null,
+    );
+
     if (!list.length) {
-      return el('main', { class: 'container' }, head,
+      return el('main', { class: 'container' }, head, filterPanel,
         el('div', { class: 'card empty' }, '暂无匹配的原型项目。点击右上角“上传 ZIP”或“新建”开始使用。'),
       );
     }
 
     const previewUrl = (p) => localOriginPreviewURL(p.latest_url, p.slug);
+    const specExportUrl = (p) => `/api/v1/projects/${encodeURIComponent(p.slug)}/spec-brief?format=markdown`;
 
     const body = state.viewMode === 'grid'
       ? el('div', { class: 'grid' },
@@ -585,6 +807,7 @@
             copyBtn.addEventListener('click', () => void copyText(previewUrl(p), '已复制分享链接'));
             const detailBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '详情');
             detailBtn.addEventListener('click', () => navigate('detail', p.slug));
+            const specBtn = el('a', { class: 'btn btn-sm', href: specExportUrl(p), title: '导出 SPECS.md' }, 'SPECS');
             const delBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: '删除项目' }, icon('trash'));
             delBtn.addEventListener('click', async () => {
               if (!confirm(`确认删除项目 "${p.slug}" 及全部版本？`)) return;
@@ -594,14 +817,24 @@
                 await loadProjects();
               } catch (e) { showToast(e.message); }
             });
+            const metaChips = (p.folder || (Array.isArray(p.tags) && p.tags.length))
+              ? el('div', { class: 'row', style: 'gap:4px;' },
+                  p.folder ? el('span', { class: 'chip folder' }, p.folder) : null,
+                  ...(Array.isArray(p.tags) ? p.tags.slice(0, 4).map((t) => el('span', { class: 'chip' }, `#${t}`)) : []),
+                )
+              : null;
             return el('article', { class: 'project-card' },
               el('div', { class: 'project-cover' },
                 el('span', undefined, (p.name || p.slug).slice(0, 2).toUpperCase()),
-                p.active_version_num ? el('span', { class: 'badge ok' }, `v${p.active_version_num}`) : el('span', { class: 'badge' }, '草稿'),
+                el('div', { class: 'row', style: 'gap:4px;' },
+                  demandStatusBadge(p.demand_status),
+                  p.active_version_num ? el('span', { class: 'badge ok' }, `v${p.active_version_num}`) : el('span', { class: 'badge' }, '未发布'),
+                ),
               ),
               el('div', undefined, titleEl, el('div', { class: 'mono muted' }, p.slug)),
+              metaChips,
               el('div', { class: 'row' }, accessBadge(p.access_mode), el('span', { class: 'muted' }, formatTime(p.updated_at))),
-              el('div', { class: 'row', style: 'margin-top:auto;' }, openBtn, copyBtn, detailBtn, delBtn),
+              el('div', { class: 'row', style: 'margin-top:auto;' }, openBtn, copyBtn, detailBtn, p.active_version_num ? specBtn : null, delBtn),
             );
           }),
         )
@@ -609,6 +842,7 @@
           el('table', undefined,
             el('thead', undefined, el('tr', undefined,
               el('th', undefined, '项目'),
+              el('th', undefined, '需求状态'),
               el('th', undefined, '版本'),
               el('th', undefined, '访问策略'),
               el('th', undefined, '更新时间'),
@@ -621,12 +855,21 @@
                 const cp = el('button', { class: 'btn btn-sm', type: 'button' }, '复制');
                 cp.addEventListener('click', () => void copyText(previewUrl(p), '已复制分享链接'));
                 return el('tr', undefined,
-                  el('td', undefined, el('strong', undefined, p.name || p.slug), el('div', { class: 'mono muted' }, p.slug)),
+                  el('td', undefined,
+                    el('strong', undefined, p.name || p.slug),
+                    el('div', { class: 'row', style: 'gap:4px;margin-top:2px;' },
+                      el('span', { class: 'mono muted' }, p.slug),
+                      p.folder ? el('span', { class: 'chip folder' }, p.folder) : null,
+                      ...(Array.isArray(p.tags) ? p.tags.slice(0, 3).map((t) => el('span', { class: 'chip' }, `#${t}`)) : []),
+                    ),
+                  ),
+                  el('td', undefined, demandStatusBadge(p.demand_status)),
                   el('td', undefined, p.active_version_num ? `v${p.active_version_num}` : '—'),
                   el('td', undefined, accessBadge(p.access_mode)),
                   el('td', { class: 'muted' }, formatTime(p.updated_at)),
                   el('td', undefined, el('div', { class: 'row' },
                     el('a', { class: 'btn btn-sm', href: previewUrl(p), target: '_blank', rel: 'noopener noreferrer' }, '预览'),
+                    p.active_version_num ? el('a', { class: 'btn btn-sm', href: specExportUrl(p) }, 'SPECS') : null,
                     cp, det,
                   )),
                 );
@@ -635,7 +878,7 @@
           ),
         );
 
-    return el('main', { class: 'container' }, head, body);
+    return el('main', { class: 'container' }, head, filterPanel, body);
   }
 
   function showPolicyModal(proj) {
@@ -685,6 +928,7 @@
       return el('main', { class: 'container' }, el('div', { class: 'card empty' }, '正在加载项目详情…'));
     }
     const pUrl = localOriginPreviewURL(p.latest_url, p.slug);
+    const specUrl = `/api/v1/projects/${encodeURIComponent(p.slug)}/spec-brief?format=markdown`;
     const backBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '← 返回列表');
     backBtn.addEventListener('click', () => navigate('projects'));
     const policyBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '访问策略');
@@ -700,13 +944,19 @@
           backBtn,
           el('div', undefined,
             el('h1', { class: 'page-title' }, p.name || p.slug),
-            el('div', { class: 'mono muted' }, p.slug),
+            el('div', { class: 'row', style: 'gap:6px;' },
+              el('span', { class: 'mono muted' }, p.slug),
+              p.folder ? el('span', { class: 'chip folder' }, p.folder) : null,
+              ...(Array.isArray(p.tags) ? p.tags.map((t) => el('span', { class: 'chip' }, `#${t}`)) : []),
+            ),
           ),
+          demandStatusBadge(p.demand_status),
           accessBadge(p.access_mode),
           p.active_version_num ? el('span', { class: 'badge ok' }, `LIVE v${p.active_version_num}`) : null,
         ),
         el('div', { class: 'row' },
-          el('a', { class: 'btn btn-primary btn-sm', href: pUrl, target: '_blank', rel: 'noopener noreferrer' }, icon('ext'), '打开预览'),
+          el('a', { class: 'btn btn-primary btn-sm', href: pUrl, target: '_blank', rel: 'noopener noreferrer' }, icon('ext'), '打开研发交付视图'),
+          p.active_version_num ? el('a', { class: 'btn btn-sm', href: specUrl }, '导出 SPECS.md') : null,
           cpBtn, qrBtn, policyBtn,
         ),
       ),
@@ -715,9 +965,10 @@
     const tabs = el('div', { class: 'tabs' },
       ...[
         { k: 'versions', l: `版本时间线 (${state.versions.length})` },
+        { k: 'prd', l: '需求与 PRD' },
         { k: 'files', l: '文件清单' },
         { k: 'shares', l: `分享短链 (${state.shares.length})` },
-        { k: 'comments', l: `批注评论 (${state.comments.length})` },
+        { k: 'comments', l: `需求批注汇总 (${state.comments.length})` },
       ].map((t) => {
         const b = el('button', { class: `tab-btn ${state.detailTab === t.k ? 'active' : ''}`, type: 'button' }, t.l);
         b.addEventListener('click', () => {
@@ -764,6 +1015,12 @@
                     state.detailTab = 'files';
                     void loadVersionFiles(p.slug, v.version_num);
                   });
+                  const diffBtn = Number(v.version_num) > 1
+                    ? el('button', { class: 'btn btn-sm', type: 'button' }, '版本对比')
+                    : null;
+                  if (diffBtn) {
+                    diffBtn.addEventListener('click', () => void showVersionDiffModal(p.slug, Number(v.version_num) - 1, Number(v.version_num)));
+                  }
                   return el('tr', undefined,
                     el('td', undefined, el('strong', undefined, `v${v.version_num}`), ' ', isLive ? el('span', { class: 'badge ok' }, 'LIVE') : null),
                     el('td', undefined, v.changelog || v.label || '—'),
@@ -771,7 +1028,7 @@
                     el('td', { class: 'muted' }, formatTime(v.created_at)),
                     el('td', undefined, el('div', { class: 'row' },
                       el('a', { class: 'btn btn-sm', href: `/s/${encodeURIComponent(p.slug)}/v/${v.version_num}/`, target: '_blank', rel: 'noopener noreferrer' }, '预览'),
-                      fBtn, rbBtn,
+                      fBtn, diffBtn, rbBtn,
                     )),
                   );
                 }),
@@ -779,6 +1036,69 @@
             )
           : el('div', { class: 'empty' }, '暂无版本记录'),
       );
+    } else if (state.detailTab === 'prd') {
+      const draft = state.prdDraft || {
+        folder: p.folder || '',
+        tags: Array.isArray(p.tags) ? p.tags.join(', ') : '',
+        demand_status: p.demand_status || 'draft',
+        spec_markdown: p.spec_markdown || '',
+      };
+      state.prdDraft = draft;
+      const folderIn = el('input', { class: 'input', type: 'text', value: draft.folder, placeholder: '例如：交易链路 / 增长后台' });
+      folderIn.addEventListener('input', () => { draft.folder = folderIn.value; });
+      const tagsIn = el('input', { class: 'input', type: 'text', value: draft.tags, placeholder: '逗号分隔，如 H5, 结算, Q1' });
+      tagsIn.addEventListener('input', () => { draft.tags = tagsIn.value; });
+      const statusSel = el('select', { class: 'select' },
+        ...Object.entries(DEMAND_STATUS_META).map(([k, m]) => el('option', { value: k, selected: draft.demand_status === k }, `${m.label} (${k})`)),
+      );
+      statusSel.addEventListener('change', () => { draft.demand_status = statusSel.value; });
+      const mdIn = el('textarea', { class: 'textarea prd-editor', placeholder: '在此编写项目级 PRD 说明、核心业务规则、接口约束、验收标准（支持 Markdown）…' }, draft.spec_markdown);
+      mdIn.addEventListener('input', () => { draft.spec_markdown = mdIn.value; });
+
+      const saveBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'submit', disabled: state.prdSaving }, state.prdSaving ? '保存中…' : '保存需求信息');
+      const form = el('form', { class: 'card col' },
+        el('div', { class: 'row' },
+          el('div', { class: 'field', style: 'flex:1;min-width:180px;' }, el('label', undefined, '分组 / 空间 (folder)'), folderIn),
+          el('div', { class: 'field', style: 'flex:1;min-width:180px;' }, el('label', undefined, '需求状态 (demand_status)'), statusSel),
+          el('div', { class: 'field', style: 'flex:1.4;min-width:220px;' }, el('label', undefined, '标签 (tags，逗号分隔)'), tagsIn),
+        ),
+        el('div', { class: 'field' },
+          el('label', undefined, '在线 PRD 文档 (spec_markdown)'),
+          mdIn,
+        ),
+        el('div', { class: 'row', style: 'justify-content:space-between;' },
+          el('div', { class: 'row' },
+            saveBtn,
+            p.active_version_num ? el('a', { class: 'btn btn-sm', href: specUrl }, '导出 SPECS.md') : null,
+            el('a', { class: 'btn btn-sm', href: pUrl, target: '_blank', rel: 'noopener noreferrer' }, '打开研发交付视图'),
+          ),
+          el('span', { class: 'muted' }, '保存后将同步到 Viewer、SPECS.md 及 Antigravity AI 工具'),
+        ),
+      );
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        state.prdSaving = true;
+        render();
+        try {
+          await api(`/api/v1/projects/${encodeURIComponent(p.slug)}`, {
+            method: 'PATCH',
+            body: {
+              folder: draft.folder.trim(),
+              tags: parseTagsInput(draft.tags),
+              demand_status: draft.demand_status,
+              spec_markdown: draft.spec_markdown,
+            },
+          });
+          showToast('需求信息与 PRD 已保存');
+          await loadProjectDetail(p.slug);
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          state.prdSaving = false;
+          render();
+        }
+      });
+      tabBody = form;
     } else if (state.detailTab === 'files') {
       const fSearch = el('input', { class: 'input', type: 'search', placeholder: '过滤文件路径…', value: state.fileFilter });
       fSearch.addEventListener('input', () => { state.fileFilter = fSearch.value; render(); });
@@ -903,20 +1223,53 @@
         ),
       );
     } else {
-      const list = state.comments.filter((c) => state.commentFilter === 'open' ? !c.resolved : state.commentFilter === 'resolved' ? Boolean(c.resolved) : true);
+      const repliesByParent = new Map();
+      const topLevel = [];
+      for (const c of state.comments) {
+        if (c.parent_id) {
+          if (!repliesByParent.has(c.parent_id)) repliesByParent.set(c.parent_id, []);
+          repliesByParent.get(c.parent_id).push(c);
+        } else {
+          topLevel.push(c);
+        }
+      }
+      const list = topLevel.filter((c) => {
+        if (state.commentKindFilter !== 'all' && (c.kind || 'review') !== state.commentKindFilter) return false;
+        if (state.commentFilter === 'open' && c.resolved) return false;
+        if (state.commentFilter === 'resolved' && !c.resolved) return false;
+        return true;
+      });
+      const specCount = topLevel.filter((c) => c.kind === 'spec').length;
+      const reviewCount = topLevel.filter((c) => (c.kind || 'review') !== 'spec').length;
+
       tabBody = el('div', { class: 'col' },
-        el('div', { class: 'row' },
-          ...['all', 'open', 'resolved'].map((k) => {
-            const b = el('button', { class: `btn btn-sm ${state.commentFilter === k ? 'btn-primary' : ''}`, type: 'button' },
-              k === 'all' ? '全部' : k === 'open' ? '待处理' : '已解决');
-            b.addEventListener('click', () => { state.commentFilter = k; render(); });
-            return b;
-          }),
+        el('div', { class: 'row', style: 'justify-content:space-between;' },
+          el('div', { class: 'row' },
+            ...[
+              { k: 'all', l: `全部 (${topLevel.length})` },
+              { k: 'spec', l: `需求说明 (${specCount})` },
+              { k: 'review', l: `评审讨论 (${reviewCount})` },
+            ].map((k) => {
+              const b = el('button', { class: `pill-btn ${state.commentKindFilter === k.k ? 'active' : ''}`, type: 'button' }, k.l);
+              b.addEventListener('click', () => { state.commentKindFilter = k.k; render(); });
+              return b;
+            }),
+          ),
+          el('div', { class: 'row' },
+            ...['all', 'open', 'resolved'].map((k) => {
+              const b = el('button', { class: `btn btn-sm ${state.commentFilter === k ? 'btn-primary' : ''}`, type: 'button' },
+                k === 'all' ? '全部状态' : k === 'open' ? '待处理' : '已解决');
+              b.addEventListener('click', () => { state.commentFilter = k; render(); });
+              return b;
+            }),
+          ),
         ),
         el('div', { class: 'card' },
           list.length
             ? el('div', { class: 'col' },
                 ...list.map((c) => {
+                  const isSpec = c.kind === 'spec';
+                  const replies = repliesByParent.get(c.id) || [];
                   const toggle = el('button', { class: 'btn btn-sm', type: 'button' }, c.resolved ? '重新打开' : '标记已解决');
                   toggle.addEventListener('click', async () => {
                     try {
@@ -928,21 +1281,45 @@
                       render();
                     } catch (e) { showToast(e.message); }
                   });
-                  return el('div', { style: 'padding:10px;border:1px solid var(--ds-border);border-radius:8px;display:flex;justify-content:space-between;gap:10px;' },
-                    el('div', { class: 'col', style: 'gap:4px;' },
-                      el('div', { class: 'row' },
-                        el('strong', undefined, c.author_name || '访客'),
-                        el('span', { class: `badge ${c.resolved ? 'ok' : 'warn'}` }, c.resolved ? '已解决' : '待处理'),
-                        el('span', { class: 'muted mono' }, c.page_path || 'index.html'),
+                  return el('div', { class: `annot-card ${isSpec ? 'spec' : 'review'}` },
+                    el('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;' },
+                      el('div', { class: 'col', style: 'gap:5px;flex:1;min-width:0;' },
+                        el('div', { class: 'row' },
+                          c.pin_number ? el('span', { class: `pin-num ${isSpec ? '' : 'review'}` }, `#${c.pin_number}`) : null,
+                          commentKindBadge(c.kind),
+                          el('span', { class: 'chip' }, categoryLabel(c.category)),
+                          c.anchor_label ? el('span', { class: 'chip folder' }, c.anchor_label) : null,
+                          el('span', { class: `badge ${c.resolved ? 'ok' : 'warn'}` }, c.resolved ? '已解决' : '待处理'),
+                          c.persistent ? el('span', { class: 'badge accent' }, '跨版本继承') : null,
+                        ),
+                        el('div', { class: 'row muted', style: 'gap:8px;' },
+                          el('strong', { style: 'color:var(--ds-text);' }, c.author_name || '访客'),
+                          c.author_role ? el('span', undefined, `(${AUTHOR_ROLE_LABELS[c.author_role] || c.author_role})`) : null,
+                          el('span', { class: 'mono' }, c.page_path || 'index.html'),
+                          c.version_num ? el('span', undefined, `v${c.version_num}`) : null,
+                          el('span', undefined, formatTime(c.created_at)),
+                          el('span', undefined, `${replies.length} 条回复`),
+                        ),
+                        el('div', { style: 'white-space:pre-wrap;word-break:break-word;' }, c.body || ''),
                       ),
-                      el('div', { style: 'white-space:pre-wrap;word-break:break-word;' }, c.body || ''),
-                      el('div', { class: 'muted' }, formatTime(c.created_at)),
+                      toggle,
                     ),
-                    toggle,
+                    replies.length
+                      ? el('div', { class: 'annot-replies' },
+                          ...replies.map((r) => el('div', { class: 'annot-reply' },
+                            el('div', { class: 'row muted', style: 'gap:6px;margin-bottom:2px;' },
+                              el('strong', { style: 'color:var(--ds-text);' }, r.author_name || '访客'),
+                              r.author_role ? el('span', undefined, `(${AUTHOR_ROLE_LABELS[r.author_role] || r.author_role})`) : null,
+                              el('span', undefined, formatTime(r.created_at)),
+                            ),
+                            el('div', { style: 'white-space:pre-wrap;word-break:break-word;' }, r.body || ''),
+                          )),
+                        )
+                      : null,
                   );
                 }),
               )
-            : el('div', { class: 'empty' }, '暂无批注评论'),
+            : el('div', { class: 'empty' }, '暂无匹配的批注记录'),
         ),
       );
     }
@@ -1136,6 +1513,8 @@
     const tabs = el('div', { class: 'tabs' },
       ...[
         { k: 'tokens', l: 'API Token' },
+        { k: 'webhooks', l: 'Webhook 群通知' },
+        { k: 'mcp', l: 'Antigravity / 远程 MCP' },
         { k: 'system', l: '域名与沙箱状态' },
         { k: 'gc', l: 'CAS 存储与 GC' },
         { k: 'audit', l: '审计日志' },
@@ -1148,7 +1527,11 @@
 
     let body;
     if (state.settingsTab === 'tokens') {
-      const nameIn = el('input', { class: 'input', type: 'text', placeholder: 'Token 名称（如 MacBook CLI）' });
+      const nameIn = el('input', { class: 'input', type: 'text', placeholder: 'Token 名称（如 MacBook CLI）', style: 'flex:1;min-width:180px;' });
+      const presetSel = el('select', { class: 'select', 'aria-label': '角色 Token 预设' },
+        ...Object.entries(TOKEN_PRESETS).map(([k, p]) => el('option', { value: k, selected: state.tokenPreset === k }, p.label)),
+      );
+      presetSel.addEventListener('change', () => { state.tokenPreset = presetSel.value; });
       const expSel = el('select', { class: 'select' },
         el('option', { value: '30d' }, '30 天'),
         el('option', { value: '90d', selected: true }, '90 天'),
@@ -1159,10 +1542,11 @@
       genBtn.addEventListener('click', async () => {
         const name = nameIn.value.trim();
         if (!name) { showToast('请输入 Token 名称'); return; }
+        const preset = TOKEN_PRESETS[presetSel.value] || TOKEN_PRESETS.pm;
         try {
           const created = await api('/api/v1/tokens', {
             method: 'POST',
-            body: { name, scopes: ['read', 'publish', 'comment'], expires_in: expSel.value },
+            body: { name, scopes: preset.scopes, expires_in: expSel.value },
           });
           nameIn.value = '';
           const plain = created.plain_token || created.token || '';
@@ -1170,7 +1554,7 @@
           cp.addEventListener('click', () => void copyText(plain, '已复制明文 Token'));
           openModal('请立即保存 API Token（仅展示一次）',
             el('div', { class: 'col' },
-              el('div', { class: 'muted' }, '关闭弹窗后服务端仅保留哈希值，无法再次查看明文。'),
+              el('div', { class: 'muted' }, `权限范围: ${preset.scopes.join(', ')}。关闭弹窗后服务端仅保留哈希值，无法再次查看明文。`),
               el('div', { class: 'token-box' }, plain),
               cp,
             ),
@@ -1180,13 +1564,17 @@
       });
 
       body = el('div', { class: 'col' },
-        el('div', { class: 'card row' }, nameIn, expSel, genBtn),
+        el('div', { class: 'card col' },
+          el('div', { class: 'row' }, nameIn, presetSel, expSel, genBtn),
+          el('div', { class: 'muted' }, '提示：签发「研发只读与批注 Token」给前端/后端同学接入 Antigravity MCP，既可读 PRD/源码与提问，又无法误覆盖或删除原型。'),
+        ),
         el('div', { class: 'card table-wrap' },
           state.tokens.length
             ? el('table', undefined,
                 el('thead', undefined, el('tr', undefined,
                   el('th', undefined, '名称'),
                   el('th', undefined, '前缀'),
+                  el('th', undefined, '权限'),
                   el('th', undefined, '最近使用'),
                   el('th', undefined, '状态'),
                   el('th', undefined, '操作'),
@@ -1206,9 +1594,11 @@
                         } catch (e) { showToast(e.message); }
                       });
                     }
+                    const scopes = Array.isArray(t.scopes) ? t.scopes : [];
                     return el('tr', undefined,
                       el('td', undefined, t.name),
                       el('td', { class: 'mono' }, `${t.token_prefix || 'dsk_'}…`),
+                      el('td', undefined, el('div', { class: 'row', style: 'gap:3px;' }, ...scopes.map((s) => el('span', { class: 'chip' }, s)))),
                       el('td', { class: 'muted' }, formatTime(t.last_used_at)),
                       el('td', undefined, t.revoked_at ? el('span', { class: 'badge danger' }, '已吊销') : el('span', { class: 'badge ok' }, '有效')),
                       el('td', undefined, rv || '—'),
@@ -1218,6 +1608,144 @@
               )
             : el('div', { class: 'empty' }, '暂无 API Token'),
         ),
+      );
+    } else if (state.settingsTab === 'webhooks') {
+      const nameIn = el('input', { class: 'input', type: 'text', placeholder: '例如：产品研发协作群' });
+      const provSel = el('select', { class: 'select' },
+        ...Object.entries(WEBHOOK_PROVIDER_LABELS).map(([k, l]) => el('option', { value: k }, l)),
+      );
+      const urlIn = el('input', { class: 'input mono', type: 'url', placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...' });
+      const secretIn = el('input', { class: 'input mono', type: 'password', placeholder: '可选签名密钥（仅服务端保存）' });
+      const eventChecks = WEBHOOK_EVENT_OPTIONS.map((opt) => {
+        const cb = el('input', { type: 'checkbox', checked: true, value: opt.k });
+        return { key: opt.k, cb, node: el('label', { class: 'check-row' }, cb, opt.l) };
+      });
+      const addBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, '添加 Webhook');
+      const form = el('form', { class: 'card col' },
+        el('strong', undefined, '新增 Webhook 群通知'),
+        el('div', { class: 'row' },
+          el('div', { class: 'field', style: 'flex:1;min-width:160px;' }, el('label', undefined, '名称'), nameIn),
+          el('div', { class: 'field', style: 'width:160px;' }, el('label', undefined, '通知平台'), provSel),
+          el('div', { class: 'field', style: 'flex:1.2;min-width:200px;' }, el('label', undefined, '签名密钥 Secret（可选）'), secretIn),
+        ),
+        el('div', { class: 'field' }, el('label', undefined, 'Webhook URL'), urlIn),
+        el('div', { class: 'row', style: 'justify-content:space-between;' },
+          el('div', { class: 'row', style: 'gap:12px;' }, el('span', { class: 'filter-label' }, '触发事件'), ...eventChecks.map((x) => x.node)),
+          addBtn,
+        ),
+      );
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = nameIn.value.trim();
+        const url = urlIn.value.trim();
+        const events = eventChecks.filter((x) => x.cb.checked).map((x) => x.key);
+        if (!name || !url) { showToast('请填写名称和 Webhook URL'); return; }
+        if (!events.length) { showToast('请至少选择一个触发事件'); return; }
+        addBtn.disabled = true;
+        try {
+          await api('/api/v1/webhooks', {
+            method: 'POST',
+            body: { name, provider: provSel.value, url, events, secret: secretIn.value || undefined, enabled: true },
+          });
+          showToast('Webhook 已添加');
+          await loadSettingsData();
+        } catch (err) {
+          showToast(err.message);
+          addBtn.disabled = false;
+        }
+      });
+
+      body = el('div', { class: 'col' },
+        form,
+        el('div', { class: 'card table-wrap' },
+          state.webhooks.length
+            ? el('table', undefined,
+                el('thead', undefined, el('tr', undefined,
+                  el('th', undefined, '名称'),
+                  el('th', undefined, '平台'),
+                  el('th', undefined, '事件'),
+                  el('th', undefined, '签名'),
+                  el('th', undefined, '状态'),
+                  el('th', undefined, '操作'),
+                )),
+                el('tbody', undefined,
+                  ...state.webhooks.map((wh) => {
+                    const toggleBtn = el('button', { class: 'btn btn-sm', type: 'button' }, wh.enabled ? '停用' : '启用');
+                    toggleBtn.addEventListener('click', async () => {
+                      try {
+                        await api(`/api/v1/webhooks/${encodeURIComponent(wh.id)}`, {
+                          method: 'PATCH',
+                          body: { enabled: !wh.enabled },
+                        });
+                        showToast(wh.enabled ? '已停用' : '已启用');
+                        await loadSettingsData();
+                      } catch (e) { showToast(e.message); }
+                    });
+                    const testBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '发送测试');
+                    testBtn.addEventListener('click', async () => {
+                      testBtn.disabled = true;
+                      try {
+                        await api(`/api/v1/webhooks/${encodeURIComponent(wh.id)}/test`, { method: 'POST' });
+                        showToast('测试消息已发送');
+                      } catch (e) { showToast(`测试失败: ${e.message}`); }
+                      finally { testBtn.disabled = false; }
+                    });
+                    const delBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button' }, '删除');
+                    delBtn.addEventListener('click', async () => {
+                      if (!confirm(`确认删除 Webhook "${wh.name}"？`)) return;
+                      try {
+                        await api(`/api/v1/webhooks/${encodeURIComponent(wh.id)}`, { method: 'DELETE' });
+                        showToast('已删除');
+                        await loadSettingsData();
+                      } catch (e) { showToast(e.message); }
+                    });
+                    const evs = Array.isArray(wh.events) ? wh.events : [];
+                    return el('tr', undefined,
+                      el('td', undefined, el('strong', undefined, wh.name), el('div', { class: 'mono muted' }, wh.url || '')),
+                      el('td', undefined, el('span', { class: 'badge accent' }, WEBHOOK_PROVIDER_LABELS[wh.provider] || wh.provider)),
+                      el('td', undefined, el('div', { class: 'row', style: 'gap:3px;' }, ...evs.map((ev) => el('span', { class: 'chip' }, ev)))),
+                      el('td', undefined, wh.has_secret ? el('span', { class: 'badge ok' }, '已配置') : el('span', { class: 'muted' }, '未配置')),
+                      el('td', undefined, wh.enabled ? el('span', { class: 'badge ok' }, '启用') : el('span', { class: 'badge archived' }, '已停用')),
+                      el('td', undefined, el('div', { class: 'row' }, testBtn, toggleBtn, delBtn)),
+                    );
+                  }),
+                ),
+              )
+            : el('div', { class: 'empty' }, '暂无 Webhook 通知配置'),
+        ),
+      );
+    } else if (state.settingsTab === 'mcp') {
+      const mcpUrl = `${location.origin}/mcp`;
+      const snippet = JSON.stringify({
+        mcpServers: {
+          'devsite-remote': {
+            url: mcpUrl,
+            headers: {
+              Authorization: 'Bearer <YOUR_DEVSITE_TOKEN>',
+            },
+          },
+        },
+      }, null, 2);
+      const cpUrlBtn = el('button', { class: 'btn btn-sm', type: 'button' }, icon('copy'), '复制地址');
+      cpUrlBtn.addEventListener('click', () => void copyText(mcpUrl, '已复制 MCP 端点地址'));
+      const cpJsonBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button' }, icon('copy'), '复制 JSON 配置');
+      cpJsonBtn.addEventListener('click', () => void copyText(snippet, '已复制 MCP JSON 配置'));
+
+      body = el('div', { class: 'card col' },
+        el('strong', { style: 'font-size:15px;' }, 'Antigravity / 远程 MCP 团队接入指南'),
+        el('div', { class: 'muted' }, '通过 Streamable HTTP (/mcp) 接入，研发同学无需克隆原型仓库即可让 AI 直接读取需求 PRD、页面结构、版本 Diff 与双轨批注。'),
+        el('div', { class: 'row' },
+          el('strong', undefined, 'MCP 端点：'),
+          el('span', { class: 'mono', style: 'background:var(--ds-subtle);padding:4px 8px;border-radius:6px;border:1px solid var(--ds-border);' }, mcpUrl),
+          cpUrlBtn,
+        ),
+        el('div', { class: 'banner' }, '安全提示：下方配置仅使用占位符 <YOUR_DEVSITE_TOKEN>，请到「API Token」页签签发对应角色 Token 后自行填入本地客户端配置，切勿提交到 Git 仓库。'),
+        el('div', { class: 'row', style: 'justify-content:space-between;' },
+          el('strong', undefined, '客户端 MCP JSON 配置示例'),
+          cpJsonBtn,
+        ),
+        el('pre', { class: 'code-view' }, snippet),
+        el('div', { class: 'muted' }, '本地 CLI 快捷拉取参考：devsite pull <slug-or-url> --out .devsite-ref/<slug>'),
       );
     } else if (state.settingsTab === 'system') {
       const s = state.sessionInfo || {};

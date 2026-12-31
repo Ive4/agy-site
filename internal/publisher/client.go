@@ -182,17 +182,21 @@ type ArchivePublishMeta struct {
 }
 
 type ProjectItem struct {
-	ID               string            `json:"id"`
-	Slug             string            `json:"slug"`
-	Name             string            `json:"name"`
-	Description      string            `json:"description,omitempty"`
-	ActiveVersionID  *string           `json:"active_version_id,omitempty"`
-	ActiveVersionNum int               `json:"active_version_num,omitempty"`
-	AccessMode       domain.AccessMode `json:"access_mode"`
-	ExpiresAt        *time.Time        `json:"expires_at,omitempty"`
-	LatestURL        string            `json:"latest_url,omitempty"`
-	CreatedAt        time.Time         `json:"created_at"`
-	UpdatedAt        time.Time         `json:"updated_at"`
+	ID               string              `json:"id"`
+	Slug             string              `json:"slug"`
+	Name             string              `json:"name"`
+	Description      string              `json:"description,omitempty"`
+	Folder           string              `json:"folder,omitempty"`
+	Tags             []string            `json:"tags,omitempty"`
+	DemandStatus     domain.DemandStatus `json:"demand_status,omitempty"`
+	SpecMarkdown     string              `json:"spec_markdown,omitempty"`
+	ActiveVersionID  *string             `json:"active_version_id,omitempty"`
+	ActiveVersionNum int                 `json:"active_version_num,omitempty"`
+	AccessMode       domain.AccessMode   `json:"access_mode"`
+	ExpiresAt        *time.Time          `json:"expires_at,omitempty"`
+	LatestURL        string              `json:"latest_url,omitempty"`
+	CreatedAt        time.Time           `json:"created_at"`
+	UpdatedAt        time.Time           `json:"updated_at"`
 }
 
 type ProjectDetail struct {
@@ -202,27 +206,46 @@ type ProjectDetail struct {
 }
 
 type ListProjectsResponse struct {
-	Items  []ProjectItem `json:"items"`
-	Total  int           `json:"total"`
-	Limit  int           `json:"limit"`
-	Offset int           `json:"offset"`
+	Items   []ProjectItem `json:"items"`
+	Total   int           `json:"total"`
+	Limit   int           `json:"limit"`
+	Offset  int           `json:"offset"`
+	Folders []string      `json:"folders,omitempty"`
+	Tags    []string      `json:"tags,omitempty"`
+}
+
+type ListProjectsFilter struct {
+	Query  string
+	Folder string
+	Tag    string
+	Status string
+	Limit  int
+	Offset int
 }
 
 type CreateProjectRequest struct {
-	Slug        string            `json:"slug"`
-	Name        string            `json:"name"`
-	Description string            `json:"description,omitempty"`
-	AccessMode  domain.AccessMode `json:"access_mode,omitempty"`
-	Password    string            `json:"password,omitempty"`
-	TTL         string            `json:"ttl,omitempty"`
+	Slug         string              `json:"slug"`
+	Name         string              `json:"name"`
+	Description  string              `json:"description,omitempty"`
+	Folder       string              `json:"folder,omitempty"`
+	Tags         []string            `json:"tags,omitempty"`
+	DemandStatus domain.DemandStatus `json:"demand_status,omitempty"`
+	SpecMarkdown string              `json:"spec_markdown,omitempty"`
+	AccessMode   domain.AccessMode   `json:"access_mode,omitempty"`
+	Password     string              `json:"password,omitempty"`
+	TTL          string              `json:"ttl,omitempty"`
 }
 
 type UpdateProjectRequest struct {
-	Name        *string            `json:"name,omitempty"`
-	Description *string            `json:"description,omitempty"`
-	AccessMode  *domain.AccessMode `json:"access_mode,omitempty"`
-	Password    *string            `json:"password,omitempty"`
-	TTL         *string            `json:"ttl,omitempty"`
+	Name         *string              `json:"name,omitempty"`
+	Description  *string              `json:"description,omitempty"`
+	Folder       *string              `json:"folder,omitempty"`
+	Tags         *[]string            `json:"tags,omitempty"`
+	DemandStatus *domain.DemandStatus `json:"demand_status,omitempty"`
+	SpecMarkdown *string              `json:"spec_markdown,omitempty"`
+	AccessMode   *domain.AccessMode   `json:"access_mode,omitempty"`
+	Password     *string              `json:"password,omitempty"`
+	TTL          *string              `json:"ttl,omitempty"`
 }
 
 type VersionItem struct {
@@ -281,11 +304,15 @@ type CommentItem struct {
 }
 
 type ListCommentsQuery struct {
-	VersionNum int
-	PagePath   string
-	Resolved   *bool
-	Limit      int
-	Offset     int
+	VersionNum       int
+	PagePath         string
+	Kind             string
+	Category         string
+	Status           string
+	Resolved         *bool
+	IncludeInherited *bool
+	Limit            int
+	Offset           int
 }
 
 type ListCommentsResponse struct {
@@ -490,15 +517,34 @@ func (c *Client) UploadArchive(ctx context.Context, archiveReader io.Reader, fil
 }
 
 func (c *Client) ListProjects(ctx context.Context, query string, limit, offset int) (*ListProjectsResponse, error) {
+	return c.ListProjectsFiltered(ctx, ListProjectsFilter{
+		Query:  query,
+		Limit:  limit,
+		Offset: offset,
+	})
+}
+
+func (c *Client) ListProjectsFiltered(ctx context.Context, f ListProjectsFilter) (*ListProjectsResponse, error) {
 	q := url.Values{}
-	if query != "" {
-		q.Set("q", query)
+	if s := strings.TrimSpace(f.Query); s != "" {
+		// Send both q (legacy) and query (v2 contract) for full compatibility.
+		q.Set("q", s)
+		q.Set("query", s)
 	}
-	if limit > 0 {
-		q.Set("limit", strconv.Itoa(limit))
+	if s := strings.TrimSpace(f.Folder); s != "" {
+		q.Set("folder", s)
 	}
-	if offset > 0 {
-		q.Set("offset", strconv.Itoa(offset))
+	if s := strings.TrimSpace(f.Tag); s != "" {
+		q.Set("tag", s)
+	}
+	if s := strings.TrimSpace(f.Status); s != "" {
+		q.Set("status", s)
+	}
+	if f.Limit > 0 {
+		q.Set("limit", strconv.Itoa(f.Limit))
+	}
+	if f.Offset > 0 {
+		q.Set("offset", strconv.Itoa(f.Offset))
 	}
 	path := "/api/v1/projects"
 	if encoded := q.Encode(); encoded != "" {
@@ -625,13 +671,27 @@ func (c *Client) RevokeShare(ctx context.Context, projectRef, shareID string) er
 func (c *Client) ListComments(ctx context.Context, projectRef string, q ListCommentsQuery) (*ListCommentsResponse, error) {
 	vals := url.Values{}
 	if q.VersionNum > 0 {
-		vals.Set("version_num", strconv.Itoa(q.VersionNum))
+		vs := strconv.Itoa(q.VersionNum)
+		vals.Set("version_num", vs)
+		vals.Set("version", vs)
 	}
 	if q.PagePath != "" {
 		vals.Set("page_path", q.PagePath)
 	}
+	if q.Kind != "" {
+		vals.Set("kind", q.Kind)
+	}
+	if q.Category != "" {
+		vals.Set("category", q.Category)
+	}
+	if q.Status != "" {
+		vals.Set("status", q.Status)
+	}
 	if q.Resolved != nil {
 		vals.Set("resolved", strconv.FormatBool(*q.Resolved))
+	}
+	if q.IncludeInherited != nil {
+		vals.Set("include_inherited", strconv.FormatBool(*q.IncludeInherited))
 	}
 	if q.Limit > 0 {
 		vals.Set("limit", strconv.Itoa(q.Limit))
