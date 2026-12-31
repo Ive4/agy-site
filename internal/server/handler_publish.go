@@ -21,6 +21,7 @@ import (
 	"github.com/devsite/devsite/internal/pkg/safezip"
 	"github.com/devsite/devsite/internal/store"
 	"github.com/devsite/devsite/internal/viewer"
+	"github.com/devsite/devsite/internal/webhook"
 )
 
 type publishPlanFileReq struct {
@@ -846,6 +847,20 @@ func (s *Server) commitVersion(ctx context.Context, cp commitParams) (int, map[s
 	latestURL := viewer.LatestURL(s.cfg.PublicURL, proj.Slug)
 	versionURL := viewer.VersionURL(s.cfg.PublicURL, proj.Slug, ver.VersionNum)
 	sandboxURL := viewer.SandboxURL(s.cfg.PublicURL, s.cfg.PreviewDomain, proj.Slug, ver.VersionNum, ver.EntryPath)
+
+	if !deduplicated && s.webhooks != nil {
+		s.webhooks.Dispatch(ctx, webhook.EventVersionPublished, webhook.EventPayload{
+			ProjectSlug:  proj.Slug,
+			ProjectName:  proj.Name,
+			DemandStatus: string(proj.DemandStatus),
+			VersionNum:   ver.VersionNum,
+			PreviewURL:   latestURL,
+			Actor:        cp.Actor,
+			Summary:      fmt.Sprintf("%s published v%d", proj.Name, ver.VersionNum),
+			Detail:       ver.Changelog,
+			Timestamp:    ver.CreatedAt,
+		})
+	}
 
 	resp := map[string]any{
 		"project_id":      proj.ID,

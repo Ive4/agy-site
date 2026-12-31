@@ -161,6 +161,9 @@ func (s *Server) toolPublish(ctx context.Context, raw json.RawMessage) *CallTool
 func (s *Server) toolList(ctx context.Context, raw json.RawMessage) *CallToolResult {
 	var in struct {
 		Query  string `json:"query"`
+		Folder string `json:"folder"`
+		Tag    string `json:"tag"`
+		Status string `json:"status"`
 		Limit  int    `json:"limit"`
 		Cursor string `json:"cursor"`
 	}
@@ -185,7 +188,14 @@ func (s *Server) toolList(ctx context.Context, raw json.RawMessage) *CallToolRes
 		return s.toolErrorFromErr(err)
 	}
 
-	resp, err := client.ListProjects(ctx, strings.TrimSpace(in.Query), in.Limit, offset)
+	resp, err := client.ListProjectsFiltered(ctx, publisher.ListProjectsFilter{
+		Query:  strings.TrimSpace(in.Query),
+		Folder: strings.TrimSpace(in.Folder),
+		Tag:    strings.TrimSpace(in.Tag),
+		Status: strings.TrimSpace(in.Status),
+		Limit:  in.Limit,
+		Offset: offset,
+	})
 	if err != nil {
 		return s.toolErrorFromErr(err)
 	}
@@ -194,23 +204,16 @@ func (s *Server) toolList(ctx context.Context, raw json.RawMessage) *CallToolRes
 	var b strings.Builder
 	fmt.Fprintf(&b, "远端 %s 共 %d 个原型项目（本页 %d 条）：\n", resolved.BaseURL, resp.Total, len(resp.Items))
 	for _, p := range resp.Items {
-		previewURL := p.LatestURL
-		if previewURL == "" {
-			previewURL = resolved.BaseURL + "/s/" + p.Slug + "/"
-		}
-		item := map[string]any{
-			"projectSlug":   p.Slug,
-			"title":         p.Name,
-			"activeVersion": p.ActiveVersionNum,
-			"access":        string(p.AccessMode),
-			"previewUrl":    previewURL,
-			"updatedAt":     p.UpdatedAt.UTC().Format(time.RFC3339),
-		}
-		if p.ExpiresAt != nil {
-			item["expiresAt"] = p.ExpiresAt.UTC().Format(time.RFC3339)
-		}
+		item := formatProjectSummary(resolved.BaseURL, p)
 		items = append(items, item)
-		fmt.Fprintf(&b, "- `%s` (v%d, %s) -> %s\n", p.Slug, p.ActiveVersionNum, p.AccessMode, previewURL)
+		meta := ""
+		if p.DemandStatus != "" {
+			meta += ", " + string(p.DemandStatus)
+		}
+		if p.Folder != "" {
+			meta += ", folder=" + p.Folder
+		}
+		fmt.Fprintf(&b, "- `%s` (v%d, %s%s) -> %s\n", p.Slug, p.ActiveVersionNum, p.AccessMode, meta, item["previewUrl"])
 	}
 
 	nextCursor := ""
@@ -218,11 +221,19 @@ func (s *Server) toolList(ctx context.Context, raw json.RawMessage) *CallToolRes
 		nextCursor = strconv.Itoa(offset + len(resp.Items))
 	}
 
-	return toolOK(strings.TrimSpace(b.String()), map[string]any{
+	structured := map[string]any{
 		"items":      items,
 		"nextCursor": nextCursor,
 		"total":      resp.Total,
-	})
+	}
+	if len(resp.Folders) > 0 {
+		structured["folders"] = resp.Folders
+	}
+	if len(resp.Tags) > 0 {
+		structured["tags"] = resp.Tags
+	}
+
+	return toolOK(strings.TrimSpace(b.String()), structured)
 }
 
 func (s *Server) toolGetInfo(ctx context.Context, raw json.RawMessage) *CallToolResult {
@@ -615,11 +626,15 @@ func (s *Server) toolLocalPreview(ctx context.Context, raw json.RawMessage) *Cal
 
 func (s *Server) toolListComments(ctx context.Context, raw json.RawMessage) *CallToolResult {
 	var in struct {
-		ProjectSlug string `json:"projectSlug"`
-		Version     int    `json:"version"`
-		VersionNum  int    `json:"versionNum"`
-		Status      string `json:"status"`
-		Limit       int    `json:"limit"`
+		ProjectSlug      string `json:"projectSlug"`
+		Version          int    `json:"version"`
+		VersionNum       int    `json:"versionNum"`
+		PagePath         string `json:"pagePath"`
+		Kind             string `json:"kind"`
+		Category         string `json:"category"`
+		IncludeInherited *bool  `json:"includeInherited"`
+		Status           string `json:"status"`
+		Limit            int    `json:"limit"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return toolError("ERR_INVALID_REQUEST", "invalid arguments for devsite_list_comments: "+err.Error(), false, "")
@@ -659,15 +674,30 @@ func (s *Server) toolListComments(ctx context.Context, raw json.RawMessage) *Cal
 		return toolError("ERR_VALIDATION", "status must be one of: open, resolved, all", false, "")
 	}
 
+	kind := strings.ToLower(strings.TrimSpace(in.Kind))
+	if kind != "" && kind != "all" && kind != "spec" && kind != "review" {
+		return toolError("ERR_VALIDATION", "kind must be one of: spec, review, all", false, "")
+	}
+
+	includeInherited := true
+	if in.IncludeInherited != nil {
+		includeInherited = *in.IncludeInherited
+	}
+
 	client, _, err := s.resolveRemoteClient("")
 	if err != nil {
 		return s.toolErrorFromErr(err)
 	}
 
 	resp, err := client.ListComments(ctx, slug, publisher.ListCommentsQuery{
-		VersionNum: verNum,
-		Resolved:   resolvedFilter,
-		Limit:      limit,
+		VersionNum:       verNum,
+		PagePath:         strings.TrimSpace(in.PagePath),
+		Kind:             kind,
+		Category:         strings.TrimSpace(in.Category),
+		Status:           status,
+		Resolved:         resolvedFilter,
+		IncludeInherited: &includeInherited,
+		Limit:            limit,
 	})
 	if err != nil {
 		return s.toolErrorFromErr(err)
@@ -681,18 +711,28 @@ func (s *Server) toolListComments(ctx context.Context, raw json.RawMessage) *Cal
 		if r, _ := c["resolved"].(bool); r {
 			stateLabel = "已解决"
 		}
+		tag := ""
+		if k, _ := c["kind"].(string); k == "spec" {
+			pin, _ := c["pinNumber"].(int)
+			if pin > 0 {
+				tag = fmt.Sprintf(" [SPEC #%d]", pin)
+			} else {
+				tag = " [SPEC]"
+			}
+		}
 		coord := ""
 		if ax, okX := c["anchorX"].(float64); okX {
 			if ay, okY := c["anchorY"].(float64); okY {
 				coord = fmt.Sprintf(" (%.2f, %.2f)", ax, ay)
 			}
 		}
-		fmt.Fprintf(&b, "- [%s] %s @ %s%s: %s\n", stateLabel, c["author"], c["pagePath"], coord, c["body"])
+		fmt.Fprintf(&b, "- [%s]%s %s @ %s%s: %s\n", stateLabel, tag, c["author"], c["pagePath"], coord, c["body"])
 	}
 
 	return toolOK(strings.TrimSpace(b.String()), map[string]any{
 		"projectSlug": slug,
 		"status":      status,
+		"kind":        kind,
 		"total":       resp.Total,
 		"comments":    comments,
 	})
@@ -745,6 +785,18 @@ func formatProjectSummary(baseURL string, p publisher.ProjectItem) map[string]an
 		"previewUrl":    previewURL,
 		"adminUrl":      baseURL + "/admin/projects/" + p.Slug,
 		"updatedAt":     p.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	if p.Folder != "" {
+		m["folder"] = p.Folder
+	}
+	if len(p.Tags) > 0 {
+		m["tags"] = p.Tags
+	}
+	if p.DemandStatus != "" {
+		m["demandStatus"] = string(p.DemandStatus)
+	}
+	if strings.TrimSpace(p.SpecMarkdown) != "" {
+		m["hasSpec"] = true
 	}
 	if p.ActiveVersionNum > 0 {
 		m["versionUrl"] = fmt.Sprintf("%s/s/%s/v/%d/", baseURL, p.Slug, p.ActiveVersionNum)
@@ -804,12 +856,32 @@ func formatCommentItems(items []publisher.CommentItem) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, c := range items {
 		m := map[string]any{
-			"id":        c.ID,
-			"author":    c.AuthorName,
-			"pagePath":  c.PagePath,
-			"body":      c.Body,
-			"resolved":  c.Resolved,
-			"createdAt": c.CreatedAt.UTC().Format(time.RFC3339),
+			"id":         c.ID,
+			"author":     c.AuthorName,
+			"pagePath":   c.PagePath,
+			"body":       c.Body,
+			"resolved":   c.Resolved,
+			"persistent": c.Persistent,
+			"pinNumber":  c.PinNumber,
+			"createdAt":  c.CreatedAt.UTC().Format(time.RFC3339),
+		}
+		if c.Kind != "" {
+			m["kind"] = string(c.Kind)
+		}
+		if c.Category != "" {
+			m["category"] = string(c.Category)
+		}
+		if c.AuthorRole != "" {
+			m["authorRole"] = string(c.AuthorRole)
+		}
+		if c.ParentID != nil && *c.ParentID != "" {
+			m["parentId"] = *c.ParentID
+		}
+		if c.AnchorLabel != "" {
+			m["anchorLabel"] = c.AnchorLabel
+		}
+		if !c.UpdatedAt.IsZero() {
+			m["updatedAt"] = c.UpdatedAt.UTC().Format(time.RFC3339)
 		}
 		if c.VersionNum > 0 {
 			m["version"] = c.VersionNum
@@ -819,6 +891,12 @@ func formatCommentItems(items []publisher.CommentItem) []map[string]any {
 		}
 		if c.AnchorY != nil {
 			m["anchorY"] = *c.AnchorY
+		}
+		if c.AnchorW != nil {
+			m["anchorW"] = *c.AnchorW
+		}
+		if c.AnchorH != nil {
+			m["anchorH"] = *c.AnchorH
 		}
 		out = append(out, m)
 	}

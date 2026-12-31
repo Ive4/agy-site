@@ -36,6 +36,7 @@ func newRootCmd() *cobra.Command {
 		newServeCmd(),
 		newLocalCmd(),
 		newPublishCmd(),
+		newPullCmd(),
 		newLoginCmd(),
 		newRemoteCmd(),
 		newMCPCmd(),

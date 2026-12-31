@@ -276,12 +276,12 @@ func TestProtocolHandshakeToolsResourcesAndStdoutPurity(t *testing.T) {
 		t.Fatalf("expected tools & resources capabilities, got %+v", initRes.Capabilities)
 	}
 
-	// Verify tools/list has exact 11 tools and required _meta.
+	// Verify tools/list has exact 16 tools and required _meta.
 	toolsRaw, _ := json.Marshal(responses[2].Result)
 	var toolsRes ToolsListResult
 	_ = json.Unmarshal(toolsRaw, &toolsRes)
-	if len(toolsRes.Tools) != 11 {
-		t.Fatalf("expected 11 tools, got %d", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 16 {
+		t.Fatalf("expected 16 tools, got %d", len(toolsRes.Tools))
 	}
 	toolMap := map[string]ToolDefinition{}
 	for _, td := range toolsRes.Tools {
@@ -291,6 +291,7 @@ func TestProtocolHandshakeToolsResourcesAndStdoutPurity(t *testing.T) {
 	expectedNames := []string{
 		"devsite_publish", "devsite_list", "devsite_get_info", "devsite_open_panel",
 		"devsite_update_access", "devsite_rollback", "devsite_delete", "devsite_local_preview", "devsite_list_comments",
+		"devsite_get_spec", "devsite_read_page", "devsite_diff_versions", "devsite_pull", "devsite_annotate",
 		"devsite_app_state", "devsite_app_action",
 	}
 	for _, name := range expectedNames {

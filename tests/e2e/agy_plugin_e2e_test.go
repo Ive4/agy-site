@@ -148,7 +148,7 @@ func TestAGYPlugin_MCPServer_Full11ToolsAndSecurity(t *testing.T) {
 	}
 	mcUnauth.Notify("notifications/initialized", nil)
 
-	// 2. tools/list -> exact 11 tools + SEP-1865 metadata
+	// 2. tools/list -> exact 16 tools + SEP-1865 metadata
 	listFrame := mcUnauth.Call("tools/list", nil)
 	if listFrame.Error != nil {
 		t.Fatalf("tools/list error: %+v", listFrame.Error)
@@ -164,8 +164,8 @@ func TestAGYPlugin_MCPServer_Full11ToolsAndSecurity(t *testing.T) {
 	if err := json.Unmarshal(listFrame.Result, &toolsRes); err != nil {
 		t.Fatalf("unmarshal tools/list: %v", err)
 	}
-	if len(toolsRes.Tools) != 11 {
-		t.Fatalf("expected exactly 11 MCP tools, got %d", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 16 {
+		t.Fatalf("expected exactly 16 MCP tools, got %d", len(toolsRes.Tools))
 	}
 	toolByName := map[string]map[string]any{}
 	for _, tl := range toolsRes.Tools {
@@ -173,6 +173,17 @@ func TestAGYPlugin_MCPServer_Full11ToolsAndSecurity(t *testing.T) {
 			t.Fatalf("tool %q has invalid inputSchema: %+v", tl.Name, tl.InputSchema)
 		}
 		toolByName[tl.Name] = tl.Meta
+	}
+	for _, newTool := range []string{
+		"devsite_get_spec",
+		"devsite_read_page",
+		"devsite_diff_versions",
+		"devsite_pull",
+		"devsite_annotate",
+	} {
+		if _, ok := toolByName[newTool]; !ok {
+			t.Fatalf("tools/list missing Wave 2 tool %q", newTool)
+		}
 	}
 
 	// Verify devsite_open_panel _meta

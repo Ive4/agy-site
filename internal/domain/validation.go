@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -235,4 +236,113 @@ func ValidateComment(authorName, body string, anchorX, anchorY *float64) error {
 		return NewError(ErrInvalidRequest, fmt.Sprintf("comment body must be %d-%d characters", MinCommentRunes, MaxCommentRunes))
 	}
 	return ValidateCommentAnchor(anchorX, anchorY)
+}
+
+// ValidateCommentBox validates optional normalized anchor coordinates and box dimensions in [0.0, 1.0].
+func ValidateCommentBox(anchorX, anchorY, anchorW, anchorH *float64) error {
+	if err := ValidateCommentAnchor(anchorX, anchorY); err != nil {
+		return err
+	}
+	if anchorW != nil {
+		if math.IsNaN(*anchorW) || math.IsInf(*anchorW, 0) || *anchorW < 0.0 || *anchorW > 1.0 {
+			return NewError(ErrInvalidRequest, "anchor_w must be within [0.0, 1.0]")
+		}
+	}
+	if anchorH != nil {
+		if math.IsNaN(*anchorH) || math.IsInf(*anchorH, 0) || *anchorH < 0.0 || *anchorH > 1.0 {
+			return NewError(ErrInvalidRequest, "anchor_h must be within [0.0, 1.0]")
+		}
+	}
+	return nil
+}
+
+// ValidateDemandStatus checks whether status is one of draft, review, approved, archived.
+func ValidateDemandStatus(status DemandStatus) error {
+	switch status {
+	case DemandDraft, DemandReview, DemandApproved, DemandArchived:
+		return nil
+	default:
+		return NewError(ErrInvalidRequest, fmt.Sprintf("invalid demand_status %q", status))
+	}
+}
+
+// ValidateCommentKind checks whether kind is one of spec, review.
+func ValidateCommentKind(kind CommentKind) error {
+	switch kind {
+	case CommentKindSpec, CommentKindReview:
+		return nil
+	default:
+		return NewError(ErrInvalidRequest, fmt.Sprintf("invalid comment kind %q", kind))
+	}
+}
+
+// ValidateCommentCategory checks whether category is one of the canonical values.
+func ValidateCommentCategory(cat CommentCategory) error {
+	switch cat {
+	case CommentCategoryGeneral, CommentCategoryBusinessRule, CommentCategoryInteraction,
+		CommentCategoryAPI, CommentCategoryEdgeCase, CommentCategoryDesign, CommentCategoryQuestion:
+		return nil
+	default:
+		return NewError(ErrInvalidRequest, fmt.Sprintf("invalid comment category %q", cat))
+	}
+}
+
+// ValidateAuthorRole checks whether role is one of pm, dev, reviewer, ai.
+func ValidateAuthorRole(role AuthorRole) error {
+	switch role {
+	case AuthorRolePM, AuthorRoleDev, AuthorRoleReviewer, AuthorRoleAI:
+		return nil
+	default:
+		return NewError(ErrInvalidRequest, fmt.Sprintf("invalid author_role %q", role))
+	}
+}
+
+// ValidateWebhookProvider checks whether provider is one of generic, feishu, wecom, dingtalk.
+func ValidateWebhookProvider(provider WebhookProvider) error {
+	switch provider {
+	case WebhookGeneric, WebhookFeishu, WebhookWeCom, WebhookDingTalk:
+		return nil
+	default:
+		return NewError(ErrInvalidRequest, fmt.Sprintf("invalid webhook provider %q", provider))
+	}
+}
+
+// ValidateWebhookURL validates that a webhook target URL is an http or https URL with a host.
+func ValidateWebhookURL(rawURL string) error {
+	s := strings.TrimSpace(rawURL)
+	if s == "" {
+		return NewError(ErrInvalidRequest, "webhook url cannot be empty")
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return NewError(ErrInvalidRequest, "invalid webhook url")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return NewError(ErrInvalidRequest, "webhook url scheme must be http or https")
+	}
+	if u.Host == "" {
+		return NewError(ErrInvalidRequest, "webhook url must include a host")
+	}
+	return nil
+}
+
+// NormalizeTags trims whitespace, drops empty entries, and deduplicates tags preserving first-seen order.
+func NormalizeTags(tags []string) []string {
+	if len(tags) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]struct{}, len(tags))
+	out := make([]string, 0, len(tags))
+	for _, raw := range tags {
+		t := strings.TrimSpace(raw)
+		if t == "" {
+			continue
+		}
+		if _, ok := seen[t]; ok {
+			continue
+		}
+		seen[t] = struct{}{}
+		out = append(out, t)
+	}
+	return out
 }

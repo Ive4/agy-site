@@ -11,30 +11,47 @@ import (
 	"github.com/devsite/devsite/internal/pkg/idgen"
 	"github.com/devsite/devsite/internal/store"
 	"github.com/devsite/devsite/internal/viewer"
+	"github.com/devsite/devsite/internal/webhook"
 )
 
 type projectDTO struct {
-	ID               string            `json:"id"`
-	Slug             string            `json:"slug"`
-	Name             string            `json:"name"`
-	Description      string            `json:"description"`
-	ActiveVersionID  *string           `json:"active_version_id,omitempty"`
-	ActiveVersionNum int               `json:"active_version_num,omitempty"`
-	ActiveVersion    *domain.Version   `json:"active_version,omitempty"`
-	ActiveShareCount *int              `json:"active_share_count,omitempty"`
-	AccessMode       domain.AccessMode `json:"access_mode"`
-	ExpiresAt        *time.Time        `json:"expires_at,omitempty"`
-	LatestURL        string            `json:"latest_url"`
-	CreatedAt        time.Time         `json:"created_at"`
-	UpdatedAt        time.Time         `json:"updated_at"`
+	ID               string              `json:"id"`
+	Slug             string              `json:"slug"`
+	Name             string              `json:"name"`
+	Description      string              `json:"description"`
+	Folder           string              `json:"folder"`
+	Tags             []string            `json:"tags"`
+	DemandStatus     domain.DemandStatus `json:"demand_status"`
+	SpecMarkdown     string              `json:"spec_markdown"`
+	ActiveVersionID  *string             `json:"active_version_id,omitempty"`
+	ActiveVersionNum int                 `json:"active_version_num,omitempty"`
+	ActiveVersion    *domain.Version     `json:"active_version,omitempty"`
+	ActiveShareCount *int                `json:"active_share_count,omitempty"`
+	AccessMode       domain.AccessMode   `json:"access_mode"`
+	ExpiresAt        *time.Time          `json:"expires_at,omitempty"`
+	LatestURL        string              `json:"latest_url"`
+	CreatedAt        time.Time           `json:"created_at"`
+	UpdatedAt        time.Time           `json:"updated_at"`
 }
 
 func (s *Server) buildProjectDTO(ctx context.Context, p *domain.Project, includeDetails bool) projectDTO {
+	tags := p.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	status := p.DemandStatus
+	if status == "" {
+		status = domain.DemandDraft
+	}
 	dto := projectDTO{
 		ID:              p.ID,
 		Slug:            p.Slug,
 		Name:            p.Name,
 		Description:     p.Description,
+		Folder:          p.Folder,
+		Tags:            tags,
+		DemandStatus:    status,
+		SpecMarkdown:    p.SpecMarkdown,
 		ActiveVersionID: p.ActiveVersionID,
 		AccessMode:      p.AccessMode,
 		ExpiresAt:       p.ExpiresAt,
@@ -66,15 +83,43 @@ func (s *Server) buildProjectDTO(ctx context.Context, p *domain.Project, include
 }
 
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	qv := r.URL.Query()
+	q := strings.TrimSpace(qv.Get("query"))
+	if q == "" {
+		q = strings.TrimSpace(qv.Get("q"))
+	}
+	folder := strings.TrimSpace(qv.Get("folder"))
+	tag := strings.TrimSpace(qv.Get("tag"))
+	statusStr := strings.TrimSpace(qv.Get("status"))
+	if statusStr == "" {
+		statusStr = strings.TrimSpace(qv.Get("demand_status"))
+	}
+	var demandStatus domain.DemandStatus
+	if statusStr != "" && statusStr != "all" {
+		demandStatus = domain.DemandStatus(statusStr)
+		if err := domain.ValidateDemandStatus(demandStatus); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
+
 	limit := parseIntQuery(r, "limit", 20, 1, 200)
 	offset := parseIntQuery(r, "offset", 0, 0, 0)
 
 	projects, total, err := s.store.ListProjects(r.Context(), store.ListProjectsFilter{
-		Query:  q,
-		Limit:  limit,
-		Offset: offset,
+		Query:        q,
+		Folder:       folder,
+		Tag:          tag,
+		DemandStatus: demandStatus,
+		Limit:        limit,
+		Offset:       offset,
 	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+
+	folders, tags, err := s.store.ListProjectFacets(r.Context())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -86,20 +131,26 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items":  items,
-		"total":  total,
-		"limit":  limit,
-		"offset": offset,
+		"items":   items,
+		"total":   total,
+		"limit":   limit,
+		"offset":  offset,
+		"folders": folders,
+		"tags":    tags,
 	})
 }
 
 type createProjectRequest struct {
-	Slug        string            `json:"slug"`
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	AccessMode  domain.AccessMode `json:"access_mode"`
-	Password    string            `json:"password"`
-	TTL         string            `json:"ttl"`
+	Slug         string              `json:"slug"`
+	Name         string              `json:"name"`
+	Description  string              `json:"description"`
+	Folder       string              `json:"folder"`
+	Tags         []string            `json:"tags"`
+	DemandStatus domain.DemandStatus `json:"demand_status"`
+	SpecMarkdown string              `json:"spec_markdown"`
+	AccessMode   domain.AccessMode   `json:"access_mode"`
+	Password     string              `json:"password"`
+	TTL          string              `json:"ttl"`
 }
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
@@ -150,11 +201,24 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	demandStatus := req.DemandStatus
+	if demandStatus == "" {
+		demandStatus = domain.DemandDraft
+	}
+	if err := domain.ValidateDemandStatus(demandStatus); err != nil {
+		writeError(w, r, err)
+		return
+	}
+
 	proj := &domain.Project{
 		ID:           idgen.NewID("prj"),
 		Slug:         slug,
 		Name:         name,
 		Description:  strings.TrimSpace(req.Description),
+		Folder:       strings.TrimSpace(req.Folder),
+		Tags:         domain.NormalizeTags(req.Tags),
+		DemandStatus: demandStatus,
+		SpecMarkdown: req.SpecMarkdown,
 		AccessMode:   accessMode,
 		PasswordHash: pwHash,
 		ExpiresAt:    expiresAt,
@@ -186,11 +250,15 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateProjectRequest struct {
-	Name        *string            `json:"name"`
-	Description *string            `json:"description"`
-	AccessMode  *domain.AccessMode `json:"access_mode"`
-	Password    *string            `json:"password"`
-	TTL         *string            `json:"ttl"`
+	Name         *string              `json:"name"`
+	Description  *string              `json:"description"`
+	Folder       *string              `json:"folder"`
+	Tags         *[]string            `json:"tags"`
+	DemandStatus *domain.DemandStatus `json:"demand_status"`
+	SpecMarkdown *string              `json:"spec_markdown"`
+	AccessMode   *domain.AccessMode   `json:"access_mode"`
+	Password     *string              `json:"password"`
+	TTL          *string              `json:"ttl"`
 }
 
 func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
@@ -200,8 +268,13 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	prevStatus := proj.DemandStatus
+	if prevStatus == "" {
+		prevStatus = domain.DemandDraft
+	}
+
 	var req updateProjectRequest
-	if err := decodeJSON(r, &req, 64*1024); err != nil {
+	if err := decodeJSON(r, &req, 2*1024*1024); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -213,6 +286,22 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Description != nil {
 		proj.Description = strings.TrimSpace(*req.Description)
+	}
+	if req.Folder != nil {
+		proj.Folder = strings.TrimSpace(*req.Folder)
+	}
+	if req.Tags != nil {
+		proj.Tags = domain.NormalizeTags(*req.Tags)
+	}
+	if req.DemandStatus != nil {
+		if err := domain.ValidateDemandStatus(*req.DemandStatus); err != nil {
+			writeError(w, r, err)
+			return
+		}
+		proj.DemandStatus = *req.DemandStatus
+	}
+	if req.SpecMarkdown != nil {
+		proj.SpecMarkdown = *req.SpecMarkdown
 	}
 	if req.AccessMode != nil {
 		if err := domain.ValidateAccessMode(*req.AccessMode); err != nil {
@@ -258,9 +347,23 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 
 	p := principalFromContext(r.Context())
 	s.appendAudit(r.Context(), s.store, p.Actor, "project.update", "project", proj.ID, map[string]any{
-		"slug":        proj.Slug,
-		"access_mode": proj.AccessMode,
+		"slug":          proj.Slug,
+		"access_mode":   proj.AccessMode,
+		"demand_status": proj.DemandStatus,
 	})
+
+	if proj.DemandStatus != prevStatus && s.webhooks != nil {
+		s.webhooks.Dispatch(r.Context(), webhook.EventStatusChanged, webhook.EventPayload{
+			ProjectSlug:  proj.Slug,
+			ProjectName:  proj.Name,
+			DemandStatus: string(proj.DemandStatus),
+			PreviewURL:   viewer.LatestURL(s.cfg.PublicURL, proj.Slug),
+			Actor:        p.Actor,
+			Summary:      proj.Name + " status changed to " + string(proj.DemandStatus),
+			Detail:       "Previous status: " + string(prevStatus),
+			Timestamp:    s.nowFunc().UTC(),
+		})
+	}
 
 	writeJSON(w, http.StatusOK, s.buildProjectDTO(r.Context(), proj, true))
 }

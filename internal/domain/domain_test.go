@@ -199,3 +199,93 @@ func TestComputeManifestSHA256(t *testing.T) {
 		t.Errorf("expected duplicate path error, got %v", err)
 	}
 }
+
+func TestV2CollabEnumsAndValidators(t *testing.T) {
+	for _, s := range []DemandStatus{DemandDraft, DemandReview, DemandApproved, DemandArchived} {
+		if err := ValidateDemandStatus(s); err != nil {
+			t.Errorf("ValidateDemandStatus(%q) failed: %v", s, err)
+		}
+	}
+	if err := ValidateDemandStatus("shipped"); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid demand_status error, got %v", err)
+	}
+
+	for _, k := range []CommentKind{CommentKindSpec, CommentKindReview} {
+		if err := ValidateCommentKind(k); err != nil {
+			t.Errorf("ValidateCommentKind(%q) failed: %v", k, err)
+		}
+	}
+	if err := ValidateCommentKind("note"); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid comment kind error")
+	}
+
+	for _, c := range []CommentCategory{
+		CommentCategoryGeneral, CommentCategoryBusinessRule, CommentCategoryInteraction,
+		CommentCategoryAPI, CommentCategoryEdgeCase, CommentCategoryDesign, CommentCategoryQuestion,
+	} {
+		if err := ValidateCommentCategory(c); err != nil {
+			t.Errorf("ValidateCommentCategory(%q) failed: %v", c, err)
+		}
+	}
+	if err := ValidateCommentCategory("perf"); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid comment category error")
+	}
+
+	for _, r := range []AuthorRole{AuthorRolePM, AuthorRoleDev, AuthorRoleReviewer, AuthorRoleAI} {
+		if err := ValidateAuthorRole(r); err != nil {
+			t.Errorf("ValidateAuthorRole(%q) failed: %v", r, err)
+		}
+	}
+	if err := ValidateAuthorRole("guest"); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid author_role error")
+	}
+
+	for _, p := range []WebhookProvider{WebhookGeneric, WebhookFeishu, WebhookWeCom, WebhookDingTalk} {
+		if err := ValidateWebhookProvider(p); err != nil {
+			t.Errorf("ValidateWebhookProvider(%q) failed: %v", p, err)
+		}
+	}
+	if err := ValidateWebhookProvider("slack"); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid webhook provider error")
+	}
+
+	if err := ValidateWebhookURL("https://hooks.example.com/notify"); err != nil {
+		t.Errorf("ValidateWebhookURL https failed: %v", err)
+	}
+	if err := ValidateWebhookURL("http://localhost:8080/hook"); err != nil {
+		t.Errorf("ValidateWebhookURL http failed: %v", err)
+	}
+	for _, bad := range []string{"", "ftp://example.com/h", "https://", "not-a-url"} {
+		if err := ValidateWebhookURL(bad); !IsCode(err, ErrInvalidRequest) {
+			t.Errorf("ValidateWebhookURL(%q) = %v, want ERR_INVALID_REQUEST", bad, err)
+		}
+	}
+
+	x, y, w, h := 0.1, 0.2, 0.3, 0.4
+	if err := ValidateCommentBox(&x, &y, &w, &h); err != nil {
+		t.Errorf("ValidateCommentBox valid failed: %v", err)
+	}
+	badW := 1.5
+	if err := ValidateCommentBox(&x, &y, &badW, &h); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid anchor_w error, got %v", err)
+	}
+	negH := -0.1
+	if err := ValidateCommentBox(&x, &y, &w, &negH); !IsCode(err, ErrInvalidRequest) {
+		t.Errorf("expected invalid anchor_h error, got %v", err)
+	}
+
+	tags := NormalizeTags([]string{"  checkout ", "", "B2B", "checkout", "mobile"})
+	if len(tags) != 3 || tags[0] != "checkout" || tags[1] != "B2B" || tags[2] != "mobile" {
+		t.Errorf("NormalizeTags = %v, want [checkout B2B mobile]", tags)
+	}
+
+	wh := Webhook{ID: "wh_1", Name: "Hook", Secret: "top-secret-hmac"}
+	b, _ := json.Marshal(wh)
+	if strings.Contains(string(b), "top-secret-hmac") {
+		t.Errorf("Webhook marshaled Secret: %s", b)
+	}
+
+	if HTTPStatusForCode(ErrPageSpecNotFound) != http.StatusNotFound || HTTPStatusForCode(ErrWebhookNotFound) != http.StatusNotFound {
+		t.Errorf("expected 404 for ErrPageSpecNotFound and ErrWebhookNotFound")
+	}
+}
