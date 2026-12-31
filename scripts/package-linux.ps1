@@ -60,10 +60,12 @@ try {
         }
 
         Copy-Item -Path $binOut -Destination (Join-Path $stageDir "devsite") -Force
-        Copy-Item -Path (Join-Path $deployDir "start.sh") -Destination (Join-Path $stageDir "start.sh") -Force
-        Copy-Item -Path (Join-Path $deployDir "stop.sh") -Destination (Join-Path $stageDir "stop.sh") -Force
-        Copy-Item -Path (Join-Path $deployDir "devsite.env.example") -Destination (Join-Path $stageDir "devsite.env.example") -Force
-        Copy-Item -Path (Join-Path $deployDir "README.txt") -Destination (Join-Path $stageDir "README.txt") -Force
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        foreach ($name in @("start.sh", "stop.sh", "devsite.env.example", "README.txt")) {
+            $raw = [System.IO.File]::ReadAllText((Join-Path $deployDir $name), $utf8NoBom)
+            $lf = $raw.Replace("`r`n", "`n")
+            [System.IO.File]::WriteAllText((Join-Path $stageDir $name), $lf, $utf8NoBom)
+        }
 
         # Build deterministic POSIX tar.gz using host Go toolchain
         Remove-Item Env:GOOS, Env:GOARCH -ErrorAction SilentlyContinue
