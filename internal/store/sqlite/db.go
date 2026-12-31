@@ -263,10 +263,11 @@ func closePools(wdb, rdb *sql.DB, shared bool) error {
 }
 
 type migrationFile struct {
-	version  int
-	name     string
-	sql      string
-	checksum string
+	version     int
+	name        string
+	sql         string
+	checksum    string
+	rawChecksum string
 }
 
 func runMigrations(ctx context.Context, db *sql.DB, dbPath string, fsys embed.FS, dir string) error {
@@ -288,12 +289,15 @@ func runMigrations(ctx context.Context, db *sql.DB, dbPath string, fsys embed.FS
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", entry.Name(), err)
 		}
-		sum := sha256.Sum256(raw)
+		rawSum := sha256.Sum256(raw)
+		normalized := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		normSum := sha256.Sum256([]byte(normalized))
 		migrations = append(migrations, migrationFile{
-			version:  ver,
-			name:     entry.Name(),
-			sql:      string(raw),
-			checksum: hex.EncodeToString(sum[:]),
+			version:     ver,
+			name:        entry.Name(),
+			sql:         normalized,
+			checksum:    hex.EncodeToString(normSum[:]),
+			rawChecksum: hex.EncodeToString(rawSum[:]),
 		})
 	}
 	sort.Slice(migrations, func(i, j int) bool {
@@ -345,7 +349,7 @@ func runMigrations(ctx context.Context, db *sql.DB, dbPath string, fsys embed.FS
 	var pending []migrationFile
 	for _, m := range migrations {
 		if existingCS, ok := applied[m.version]; ok {
-			if existingCS != m.checksum {
+			if existingCS != m.checksum && existingCS != m.rawChecksum {
 				return fmt.Errorf("migration %04d (%s) checksum mismatch: db=%s embedded=%s", m.version, m.name, existingCS, m.checksum)
 			}
 			continue

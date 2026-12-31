@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -222,9 +223,10 @@ func TestAGYPlugin_MCPServer_Full11ToolsAndSecurity(t *testing.T) {
 	}
 	var readRes struct {
 		Contents []struct {
-			URI      string `json:"uri"`
-			MimeType string `json:"mimeType"`
-			Text     string `json:"text"`
+			URI      string         `json:"uri"`
+			MimeType string         `json:"mimeType"`
+			Text     string         `json:"text"`
+			Meta     map[string]any `json:"_meta"`
 		} `json:"contents"`
 	}
 	if err := json.Unmarshal(resReadFrame.Result, &readRes); err != nil || len(readRes.Contents) != 1 {
@@ -242,8 +244,18 @@ func TestAGYPlugin_MCPServer_Full11ToolsAndSecurity(t *testing.T) {
 			t.Fatalf("panel HTML must not reference external CDN %q", cdn)
 		}
 	}
-	if !strings.Contains(panelContent.Text, "toggle-aux-pane") || !strings.Contains(panelContent.Text, "openLink") {
-		t.Fatalf("panel HTML must include toggle-aux-pane and openLink fallback logic")
+	if !strings.Contains(panelContent.Text, "preview-iframe") || !strings.Contains(panelContent.Text, "openLink") {
+		t.Fatalf("panel HTML must include Option A preview-iframe and openLink logic")
+	}
+	resUI, _ := panelContent.Meta["ui"].(map[string]any)
+	resCSP, _ := resUI["csp"].(map[string]any)
+	frameDomains, _ := resCSP["frameDomains"].([]any)
+	if len(frameDomains) != 1 {
+		t.Fatalf("expected 1 dynamic loopback frameDomain, got %+v", resCSP)
+	}
+	fdStr, _ := frameDomains[0].(string)
+	if !strings.HasPrefix(fdStr, "http://127.0.0.1:") {
+		t.Fatalf("expected loopback frameDomain http://127.0.0.1:<port>, got %q", fdStr)
 	}
 
 	// 4. Unauthenticated tool calls: open_panel & app_state return authenticated=false; list returns ERR_AUTH_REQUIRED
@@ -671,5 +683,190 @@ func TestAGYPlugin_HooksExecutionFromHooksJSON(t *testing.T) {
 		if preDeny.Decision != "deny" || strings.TrimSpace(preDeny.Reason) == "" {
 			t.Fatalf("expected decision=deny with non-empty reason for %s, got %+v", badFile, preDeny)
 		}
+	}
+}
+
+func TestAGYPlugin_OptionA_PreviewConnectRandomPublishE2E(t *testing.T) {
+	srv := startRemoteServer(t)
+	pBin := pluginBinary(t)
+
+	wsDir := filepath.Join(t.TempDir(), "option-a-ws")
+	if err := os.MkdirAll(wsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	indexPath := filepath.Join(wsDir, "index.html")
+	writeFile(t, indexPath, []byte("<!doctype html><html><head><title>E2E 结账原型</title></head><body><h1>Checkout V1</h1></body></html>"))
+
+	dataDir := t.TempDir()
+	devsiteDir := t.TempDir()
+	mc := startMCPClient(t, pBin, dataDir, devsiteDir, wsDir)
+	defer mc.Close()
+
+	_ = mc.Call("initialize", map[string]any{
+		"protocolVersion": "2025-03-26",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "option-a-e2e", "version": "1.0.0"},
+	})
+	mc.Notify("notifications/initialized", nil)
+
+	// 1. Unconnected bootstrap still auto-discovers prototype & serves live preview over loopback.
+	boot := mc.CallTool("devsite_app_state", map[string]any{"section": "bootstrap"})
+	if boot.IsError {
+		t.Fatalf("unconnected bootstrap failed: %+v", boot)
+	}
+	if connected, _ := boot.StructuredContent["connected"].(bool); connected {
+		t.Fatalf("expected connected=false initially")
+	}
+	protos, _ := boot.StructuredContent["prototypes"].([]any)
+	if len(protos) != 1 {
+		t.Fatalf("expected 1 discovered prototype, got %d: %+v", len(protos), protos)
+	}
+	proto0 := protos[0].(map[string]any)
+	protoID := proto0["id"].(string)
+	if proto0["title"] != "E2E 结账原型" || proto0["status"] != "draft" {
+		t.Fatalf("unexpected prototype metadata: %+v", proto0)
+	}
+	previewURL := proto0["previewUrl"].(string)
+	if !strings.HasPrefix(previewURL, "http://127.0.0.1:") {
+		t.Fatalf("expected loopback previewUrl, got %q", previewURL)
+	}
+
+	httpClient := &http.Client{Timeout: 5 * time.Second}
+	pvResp, err := httpClient.Get(previewURL)
+	if err != nil {
+		t.Fatalf("GET local preview %s failed: %v", previewURL, err)
+	}
+	pvBuf := new(bytes.Buffer)
+	_, _ = pvBuf.ReadFrom(pvResp.Body)
+	_ = pvResp.Body.Close()
+	if pvResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 from local preview, got %d", pvResp.StatusCode)
+	}
+	if pvResp.Header.Get("X-Frame-Options") != "" {
+		t.Fatalf("X-Frame-Options must be empty for iframe embedding, got %q", pvResp.Header.Get("X-Frame-Options"))
+	}
+	if !strings.Contains(pvBuf.String(), "Checkout V1") || !strings.Contains(pvBuf.String(), "data-devsite-mcp-watch") {
+		t.Fatalf("unexpected local preview HTML: %s", pvBuf.String())
+	}
+
+	// 2. probe_server succeeds.
+	probeRes := mc.CallTool("devsite_app_action", map[string]any{
+		"action":  "probe_server",
+		"payload": map[string]any{"url": srv.BaseURL},
+	})
+	if probeRes.IsError || probeRes.StructuredContent["ok"] != true {
+		t.Fatalf("probe_server failed: %+v", probeRes)
+	}
+
+	// 3. connect_server via admin password mints a token silently with zero secret leak.
+	connRes := mc.CallTool("devsite_app_action", map[string]any{
+		"action": "connect_server",
+		"payload": map[string]any{
+			"url":      srv.BaseURL,
+			"mode":     "password",
+			"password": srv.AdminPassword,
+		},
+	})
+	if connRes.IsError {
+		t.Fatalf("connect_server(password) failed: %+v", connRes)
+	}
+	if strings.Contains(connRes.RawFrame, srv.AdminPassword) || strings.Contains(connRes.RawFrame, "dsk_") {
+		t.Fatalf("SECURITY VIOLATION: connect_server leaked password or dsk_ token: %s", connRes.RawFrame)
+	}
+	if connected, _ := connRes.StructuredContent["connected"].(bool); !connected {
+		t.Fatalf("expected connected=true after connect_server")
+	}
+
+	// 4. First publish_prototype creates an 8-char random collision-free slug (v1).
+	pub1 := mc.CallTool("devsite_app_action", map[string]any{
+		"action":  "publish_prototype",
+		"payload": map[string]any{"protoId": protoID},
+	})
+	if pub1.IsError {
+		t.Fatalf("first publish_prototype failed: %+v", pub1)
+	}
+	pr1 := pub1.StructuredContent["publishResult"].(map[string]any)
+	slug := pr1["projectSlug"].(string)
+	if !regexp.MustCompile(`^[a-z0-9]{8}$`).MatchString(slug) {
+		t.Fatalf("expected 8-char random slug, got %q", slug)
+	}
+	if pr1["isFirstPublish"] != true || int(pr1["version"].(float64)) != 1 {
+		t.Fatalf("unexpected v1 publishResult: %+v", pr1)
+	}
+	siteURL := pr1["siteUrl"].(string)
+	if !strings.Contains(siteURL, "/s/"+slug+"/") {
+		t.Fatalf("unexpected random siteUrl: %q", siteURL)
+	}
+
+	// 5. Modify local prototype and re-publish -> reuses SAME slug at v2.
+	time.Sleep(20 * time.Millisecond)
+	writeFile(t, indexPath, []byte("<!doctype html><html><head><title>E2E 结账原型</title></head><body><h1>Checkout V2</h1></body></html>"))
+	pub2 := mc.CallTool("devsite_app_action", map[string]any{
+		"action":  "publish_prototype",
+		"payload": map[string]any{"protoId": protoID, "note": "v2 update"},
+	})
+	if pub2.IsError {
+		t.Fatalf("second publish_prototype failed: %+v", pub2)
+	}
+	pr2 := pub2.StructuredContent["publishResult"].(map[string]any)
+	if pr2["projectSlug"] != slug || pr2["isFirstPublish"] != false || int(pr2["version"].(float64)) != 2 {
+		t.Fatalf("expected same slug %q at v2, got %+v", slug, pr2)
+	}
+
+	// Verify loopback historical version proxy serves v1 bytes.
+	previewOrigin := pub2.StructuredContent["previewOrigin"].(string)
+	rvResp, err := httpClient.Get(previewOrigin + "/remote-version/" + slug + "/1/")
+	if err != nil {
+		t.Fatalf("GET remote-version v1 failed: %v", err)
+	}
+	rvBuf := new(bytes.Buffer)
+	_, _ = rvBuf.ReadFrom(rvResp.Body)
+	_ = rvResp.Body.Close()
+	if rvResp.StatusCode != http.StatusOK || !strings.Contains(rvBuf.String(), "Checkout V1") {
+		t.Fatalf("expected v1 HTML from remote-version proxy, got %d: %s", rvResp.StatusCode, rvBuf.String())
+	}
+
+	// Verify live remote /raw/<slug>/v/2/ serves v2 bytes.
+	liveRawResp, err := httpClient.Get(srv.BaseURL + "/raw/" + slug + "/v/2/index.html")
+	if err != nil {
+		t.Fatalf("GET live raw v2 failed: %v", err)
+	}
+	liveRawBuf := new(bytes.Buffer)
+	_, _ = liveRawBuf.ReadFrom(liveRawResp.Body)
+	_ = liveRawResp.Body.Close()
+	if liveRawResp.StatusCode != http.StatusOK || !strings.Contains(liveRawBuf.String(), "Checkout V2") {
+		t.Fatalf("expected v2 HTML from live /raw/, got %d: %s", liveRawResp.StatusCode, liveRawBuf.String())
+	}
+
+	// 6. unpublish_prototype & disconnect_server.
+	unpub := mc.CallTool("devsite_app_action", map[string]any{
+		"action":  "unpublish_prototype",
+		"payload": map[string]any{"protoId": protoID},
+	})
+	if unpub.IsError {
+		t.Fatalf("unpublish_prototype failed: %+v", unpub)
+	}
+	if active := unpub.StructuredContent["activeProto"].(map[string]any); active["published"] != false {
+		t.Fatalf("expected published=false after unpublish, got %+v", active)
+	}
+
+	disc := mc.CallTool("devsite_app_action", map[string]any{"action": "disconnect_server"})
+	if disc.IsError {
+		t.Fatalf("disconnect_server failed: %+v", disc)
+	}
+	if connected, _ := disc.StructuredContent["connected"].(bool); connected {
+		t.Fatalf("expected connected=false after disconnect_server")
+	}
+
+	// 7. Verify mcp.log contains neither admin password nor plaintext dsk_ token.
+	logBytes, err := os.ReadFile(filepath.Join(dataDir, "logs", "mcp.log"))
+	if err != nil {
+		t.Fatalf("read mcp.log: %v", err)
+	}
+	if strings.Contains(string(logBytes), srv.AdminPassword) {
+		t.Fatalf("SECURITY VIOLATION: mcp.log leaked admin password!")
+	}
+	if regexp.MustCompile(`dsk_[A-Za-z0-9_-]{8,}`).Match(logBytes) {
+		t.Fatalf("SECURITY VIOLATION: mcp.log leaked plaintext dsk_ token!")
 	}
 }
