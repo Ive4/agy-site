@@ -618,6 +618,20 @@ async function run() {
       await waitFor(async () => evalJS(cdp, incSid, `Boolean(document.querySelector('iframe'))`), 'unlocked iframe');
       await saveShot(cdp, incSid, '14-viewer-unlocked.png');
 
+      // Verify unauthenticated visitor sees 登录后批注 (NOT 打点批注) in comments drawer
+      await evalJS(cdp, incSid, `document.querySelector('button[aria-label="批注评论"]')?.click()`);
+      await waitText(cdp, incSid, '登录后批注');
+      const hasPlaceBtn = await evalJS(cdp, incSid, `[...document.querySelectorAll('button')].some(b => (b.innerText || '').includes('打点批注'))`);
+      assert.equal(hasPlaceBtn, false, 'Unauthenticated visitor MUST NOT see 打点批注');
+
+      // Verify unauthenticated POST /comments returns 401 (using Node fetch outside CDP page monitor)
+      const anonPostRes = await fetch(`${BASE_URL}/api/v1/projects/checkout-demo/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author_name: 'Anon', body: 'Should be blocked' }),
+      });
+      assert.equal(anonPostRes.status, 401, `Expected 401 for unauthenticated comment POST, got ${anonPostRes.status}`);
+
       assert.deepEqual(incMon.errors, [], `Incognito console errors: ${incMon.errors.join('; ')}`);
       assert.deepEqual(incMon.failedRequests, [], `Incognito HTTP failures: ${incMon.failedRequests.join('; ')}`);
       await cdp.send('Target.disposeBrowserContext', { browserContextId });

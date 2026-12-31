@@ -734,13 +734,23 @@ func TestServer_PasswordVerifyRateLimitSharesAndComments(t *testing.T) {
 		t.Fatalf("unlocked /raw/ expected 200, got %d", resp.StatusCode)
 	}
 
-	// Comments: invalid anchor_x rejected; valid comment created & resolved.
+	// Comments: unauthenticated visitor (only accessCookie) CANNOT post comments -> 401.
+	resp, _ = h.doJSON(t, http.MethodPost, "/api/v1/projects/gated-app/comments", map[string]any{
+		"author_name": "Anon Visitor",
+		"body":        "Should be rejected",
+		"page_path":   "index.html",
+	}, nil, []*http.Cookie{accessCookie})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated comment post expected 401, got %d", resp.StatusCode)
+	}
+
+	// Comments (authenticated Admin): invalid anchor_x rejected; valid comment created & resolved.
 	axBad := 1.5
 	resp, _ = h.doJSON(t, http.MethodPost, "/api/v1/projects/gated-app/comments", map[string]any{
 		"author_name": "Alice",
 		"body":        "Out of bounds",
 		"anchor_x":    axBad,
-	}, nil, []*http.Cookie{accessCookie})
+	}, nil, cookies)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid anchor_x expected 400, got %d", resp.StatusCode)
 	}
@@ -751,7 +761,7 @@ func TestServer_PasswordVerifyRateLimitSharesAndComments(t *testing.T) {
 		"page_path":   "index.html",
 		"anchor_x":    0.45,
 		"anchor_y":    0.62,
-	}, nil, []*http.Cookie{accessCookie})
+	}, nil, cookies)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create comment failed: %d %s", resp.StatusCode, string(body))
 	}

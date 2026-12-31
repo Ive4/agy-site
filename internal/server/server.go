@@ -300,9 +300,9 @@ func (s *Server) buildHandler() http.Handler {
 	mux.Handle("DELETE /api/v1/projects/{ref}/shares/{id}", s.requireAuth(domain.ScopePublish)(http.HandlerFunc(s.handleRevokeShare)))
 	mux.HandleFunc("POST /api/v1/public/verify", s.handlePublicVerify)
 
-	// Comments (supports Viewer access or Admin/API Token)
+	// Comments (read supports Viewer access or Admin/API Token; all writes require authentication)
 	mux.HandleFunc("GET /api/v1/projects/{ref}/comments", s.handleListComments)
-	mux.HandleFunc("POST /api/v1/projects/{ref}/comments", s.handleCreateComment)
+	mux.Handle("POST /api/v1/projects/{ref}/comments", s.requireAuth(domain.ScopeComment, domain.ScopePublish, domain.ScopeAdmin)(http.HandlerFunc(s.handleCreateComment)))
 	mux.Handle("PATCH /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeComment, domain.ScopePublish)(http.HandlerFunc(s.handleUpdateComment)))
 	mux.Handle("DELETE /api/v1/projects/{ref}/comments/{id}", s.requireAuth(domain.ScopeAdmin)(http.HandlerFunc(s.handleDeleteComment)))
 
