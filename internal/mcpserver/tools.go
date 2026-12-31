@@ -13,7 +13,7 @@ func buildToolDefinitions() []ToolDefinition {
 		},
 		"com.google.antigravity/ui": map[string]any{
 			"entrypoints": []map[string]any{
-				{"type": "aux_pane", "title": "DevSite"},
+				{"type": "aux_pane", "title": "DevSite", "hideFloatingComposer": true},
 				{"type": "global", "title": "DevSite"},
 			},
 		},
@@ -157,6 +157,10 @@ func buildToolDefinitions() []ToolDefinition {
 					"projectSlug": map[string]any{
 						"type":        "string",
 						"description": "Optional project slug to focus.",
+					},
+					"dir": map[string]any{
+						"type":        "string",
+						"description": "Optional local prototype directory or HTML file path to focus.",
 					},
 					"tab": map[string]any{
 						"type":        "string",
@@ -353,7 +357,7 @@ func buildToolDefinitions() []ToolDefinition {
 				"properties": map[string]any{
 					"section": map[string]any{
 						"type":    "string",
-						"enum":    []string{"bootstrap", "projects", "project_detail", "comments", "local_workspace"},
+						"enum":    []string{"bootstrap", "projects", "project_detail", "prototype_detail", "comments", "local_workspace"},
 						"default": "bootstrap",
 					},
 					"projectSlug": map[string]any{"type": "string"},
@@ -391,6 +395,13 @@ func buildToolDefinitions() []ToolDefinition {
 							"toggle_local_preview",
 							"delete_version",
 							"delete_project",
+							"probe_server",
+							"connect_server",
+							"disconnect_server",
+							"publish_prototype",
+							"unpublish_prototype",
+							"select_prototype",
+							"refresh_prototypes",
 						},
 					},
 					"payload": map[string]any{

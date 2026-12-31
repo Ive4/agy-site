@@ -104,6 +104,10 @@ func runHookSessionStart(_ context.Context, r io.Reader, w io.Writer) error {
 	}
 
 	candidates := collectWorkspaceDirs(in.Cwd, in.WorkspacePaths)
+	// Persist non-sensitive workspace hint for MCP Server prototype auto-discovery.
+	if pluginData := strings.TrimSpace(os.Getenv("PLUGIN_DATA")); pluginData != "" && len(candidates) > 0 {
+		_ = writeWorkspaceHint(pluginData, in.Cwd, candidates)
+	}
 	for _, dir := range candidates {
 		cfg, _, err := config.LoadWorkspaceConfigOptional(dir)
 		if err != nil || cfg == nil {
@@ -254,6 +258,49 @@ func writeHookJSON(w io.Writer, v any) error {
 	b = append(b, '\n')
 	_, err = w.Write(b)
 	return err
+}
+
+func writeWorkspaceHint(pluginData, cwd string, candidates []string) error {
+	if err := os.MkdirAll(pluginData, 0o750); err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"cwd":            strings.TrimSpace(cwd),
+		"workspacePaths": candidates,
+		"updatedAt":      time.Now().UTC().Format(time.RFC3339),
+	}
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	dst := filepath.Join(pluginData, "workspace.json")
+	tmp, err := os.CreateTemp(pluginData, ".tmp-ws-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		_ = os.Remove(dst)
+		if err2 := os.Rename(tmpName, dst); err2 != nil {
+			return err2
+		}
+	}
+	cleanup = false
+	return nil
 }
 
 func collectWorkspaceDirs(cwd string, workspacePaths []string) []string {

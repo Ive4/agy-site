@@ -288,6 +288,7 @@ func (s *Server) toolGetInfo(ctx context.Context, raw json.RawMessage) *CallTool
 func (s *Server) toolOpenPanel(ctx context.Context, raw json.RawMessage) *CallToolResult {
 	var in struct {
 		ProjectSlug string `json:"projectSlug"`
+		Dir         string `json:"dir"`
 		Tab         string `json:"tab"`
 	}
 	// Empty {} or omitted arguments MUST always succeed.
@@ -311,16 +312,28 @@ func (s *Server) toolOpenPanel(ctx context.Context, raw json.RawMessage) *CallTo
 		}
 	}
 
+	// If caller provided a specific directory/file, focus the matching prototype ID.
+	preferredProtoID := ""
+	if strings.TrimSpace(in.Dir) != "" {
+		absDir := s.resolveDir(in.Dir)
+		preferredProtoID = ComputeProtoID(absDir)
+	}
+
 	snapshot := s.buildBootstrapSnapshot(ctx, slug, tab, wsInfo, st)
+	if preferredProtoID != "" {
+		snapshot = s.applyActivePrototype(ctx, snapshot, preferredProtoID, st)
+	}
 	authed, _ := snapshot["authenticated"].(bool)
 
 	var msg string
 	if !authed {
-		msg = "已打开 DevSite 面板（当前未配置远端凭据，请在终端执行 `devsite login` 后刷新）。"
+		msg = "已打开 DevSite 预览面板（可直接预览本地原型；点击发布时在面板内输入服务端地址连接即可）。"
+	} else if activeProto, ok := snapshot["activeProto"].(map[string]any); ok {
+		msg = fmt.Sprintf("已打开 DevSite 预览面板（当前原型：%s）。", activeProto["title"])
 	} else if active, ok := snapshot["activeProject"].(map[string]any); ok {
 		msg = fmt.Sprintf("已打开 DevSite 面板（当前项目：%s，v%v）。", active["projectSlug"], active["activeVersion"])
 	} else {
-		msg = "已打开 DevSite 面板。"
+		msg = "已打开 DevSite 预览面板。"
 	}
 	return toolOK(msg, snapshot)
 }

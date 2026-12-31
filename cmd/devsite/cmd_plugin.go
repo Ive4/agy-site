@@ -102,9 +102,9 @@ func installPluginBundle(targetDir, goos string) error {
 
 	pluginJSON := map[string]any{
 		"name":        "devsite",
-		"displayName": "DevSite Prototype Publisher",
+		"displayName": "DevSite Prototype Preview & Publisher",
 		"version":     ver,
-		"description": "一键将本地产品原型发布到 DevSite 远端站点，支持版本历史管理、访问控制、侧边栏即时预览与批注同步。",
+		"description": "在侧边栏实时预览自动发现的本地原型，只需输入服务端地址即可一站式发布为随机访问站点、扫码分享、口令保护、版本回滚与批注同步。",
 		"logo":        "assets/logo.svg",
 		"author": map[string]any{
 			"name": "DevSite Team",
@@ -116,9 +116,9 @@ func installPluginBundle(targetDir, goos string) error {
 			"url":  "https://github.com/devsite/devsite.git",
 		},
 		"suggestedPrompts": []string{
-			"检查当前目录原型并一键发布到 DevSite，生成可分享链接",
-			"打开 DevSite 面板查看已发布原型的版本历史与访问策略",
-			"将当前原型的访问权限修改为口令保护并设置 7 天有效期",
+			"打开 DevSite 预览面板，查看并发布当前工作区的原型",
+			"把刚生成的原型发布为站点并给我随机访问链接",
+			"查看当前原型的访客批注并按意见修改",
 		},
 		"disabled": false,
 	}
@@ -366,28 +366,28 @@ const defaultPluginLogoSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 </svg>
 `
 
-const defaultPluginAgentsMD = `# DevSite 原型发布与安全规范
+const defaultPluginAgentsMD = `# DevSite 原型预览与发布规范
 
-当工作区存在 ` + "`.devsite.json`" + ` 或用户涉及产品原型发布、预览链接分享、版本管理时，必须严格遵守以下规则：
+当用户涉及产品原型预览、发布、分享链接、版本回滚或批注处理时，必须严格遵守以下规则：
 
 ## 1. 工具优先原则
-- 所有原型发布、项目查询、权限修改、版本回滚、删除与批注拉取操作，必须优先使用 ` + "`devsite_*`" + ` MCP 工具（如 ` + "`devsite_publish`" + `、` + "`devsite_list`" + `、` + "`devsite_get_info`" + `、` + "`devsite_open_panel`" + `）。
+- 所有原型预览、发布、查询、权限修改、版本回滚、删除与批注拉取操作，必须优先使用 ` + "`devsite_*`" + ` MCP 工具（如 ` + "`devsite_open_panel`" + `、` + "`devsite_publish`" + `、` + "`devsite_list`" + `、` + "`devsite_get_info`" + `）。
 - 禁止通过 ` + "`run_command`" + ` 手动拼接 ` + "`curl`" + `、PowerShell ` + "`Invoke-RestMethod`" + ` 或自定义脚本直连 DevSite ` + "`/api/v1/`" + ` 接口。
+- 首次连接 DevSite 服务端时，直接引导用户在 DevSite 插件面板内输入服务端地址与管理员密码完成绑定（无需让用户打开终端运行 CLI 登录命令）。
 
 ## 2. 零凭据泄密红线
-- ` + "`.devsite.json`" + ` 是可提交至 Git 的工作区配置文件，严禁向其中写入任何 API Token、口令或私钥。
+- ` + "`.devsite.json`" + ` 与 ` + "`${PLUGIN_DATA}/state.json`" + ` 严禁写入任何 API Token、口令或私钥。
 - 严禁读取、打印、记录或向用户回显 ` + "`~/.devsite/credentials.json`" + ` 的内容或任何以 ` + "`dsk_`" + ` 开头的明文 Token。
 - 发布原型时严禁将 ` + "`.env`" + `、` + "`.env.*`" + `、` + "`.git/`" + `、` + "`node_modules/`" + `、` + "`*.pem`" + `、` + "`*.key`" + `、` + "`id_rsa*`" + ` 或本地数据库文件纳入打包范围。
 
 ## 3. 发布前强校验
-- 调用 ` + "`devsite_publish`" + ` 前，必须确认目标目录下存在合法的入口 HTML 文件（默认为 ` + "`index.html`" + `），且已检查 ` + "`.devsite.json`" + ` 的 ` + "`rootDir`" + ` 与 ` + "`ignore`" + ` 配置。
-- 若发现目标目录包含未忽略的敏感文件或超大无关资产，必须先修正后再执行发布。
+- 发布前确认目标原型包含合法入口 HTML（默认 ` + "`index.html`" + ` 或独立 ` + "`.html`" + ` 原型文件），并自动避免上传敏感文件或超大无关资产。
 
 ## 4. 高危变更二次确认
 - 执行以下操作前，必须先获得用户明确确认：
-  1. 调用 ` + "`devsite_delete`" + ` 删除版本或整个项目；
-  2. 将已有项目的访问权限从 ` + "`password`" + ` / ` + "`token`" + ` 降级为 ` + "`public`" + `；
-  3. 调用 ` + "`devsite_rollback`" + ` 覆盖当前线上活跃预览版本。
+  1. 删除历史版本或下线删除整个站点；
+  2. 将已有站点的访问权限从 ` + "`password`" + ` / ` + "`token`" + ` 降级为 ` + "`public`" + `；
+  3. 回滚覆盖当前线上活跃版本。
 `
 
 const defaultPluginSkillMD = `---
@@ -398,37 +398,22 @@ description: >-
   link, or check prototype publish readiness.
 ---
 
-# DevSite 原型一键发布工作流
+# DevSite 原型预览与发布工作流
 
-按照以下步骤安全、规范地将本地产品原型发布到 DevSite 远端站点。
+DevSite 插件将侧边栏包装为实时原型预览器，自动发现工作区 HTML 原型，支持在插件内一键发布为随机访问站点或原地更新。
 
-## 步骤 1：定位原型目录与配置校验
+## 推荐路径：打开侧边栏直接预览并发布
 
-1. 确认目标原型根目录（用户指定目录或当前工作区根目录）。
-2. 检查根目录是否存在 ` + "`.devsite.json`" + `：
-   - 若存在，读取 ` + "`projectSlug`" + `、` + "`rootDir`" + `、` + "`entry`" + `（默认 ` + "`index.html`" + `）、` + "`buildCmd`" + `、` + "`ignore`" + `、` + "`defaultAccess`" + `、` + "`defaultTTL`" + `。
-   - 若不存在，结合目录名建议一个合法的小写连字符 ` + "`projectSlug`" + `，先向用户确认或生成不含任何密钥的 ` + "`.devsite.json`" + `。
-3. 核实入口文件（默认 ` + "`<rootDir>/index.html`" + `）真实存在。
+当用户想看原型、自己点发布或管理分享口令/版本/批注时，优先调用 ` + "`devsite_open_panel`" + `（可传入 ` + "`dir`" + ` 自动聚焦刚生成或修改的原型）：
+- 插件会自动扫描工作区 HTML 原型并实时预览（即使尚未连接远端服务端）。
+- 若未连接服务端，点击「发布为站点」时在面板内输入服务端地址与管理员密码即可自动完成连接并继续发布。
+- 首次发布自动分配无冲突随机短码链接（如 ` + "`/s/k8m2x9q4`" + `），后续修改原地点击「更新站点」。
 
-## 步骤 2：敏感文件与打包边界检查
+## 对话侧发布路径（当用户明确要求由 AI 直接发布时）
 
-1. 在正式发布前，先调用 ` + "`devsite_publish`" + ` 并设置 ` + "`dryRun: true`" + ` 进行预扫描。
-2. 重点核查预扫描结果：
-   - 确认 ` + "`.env`" + `、` + "`.env.*`" + `、` + "`.git/`" + `、` + "`node_modules/`" + `、` + "`*.pem`" + `、` + "`*.key`" + `、` + "`credentials.json`" + ` 未被包含。
-   - 若命中 ` + "`ERR_FORBIDDEN_FILE`" + `，立即停止发布，提示用户将其移出目录后重试。
-
-## 步骤 3：确认访问策略与版本说明
-
-1. 若用户未明确指定访问级别，优先遵循 ` + "`.devsite.json`" + ` 的 ` + "`defaultAccess`" + ` 与 ` + "`defaultTTL`" + `；若即将以 ` + "`public`" + ` 首次对外发布，向用户确认是否需要改为 ` + "`password`" + ` 或 ` + "`token`" + `。
-2. 根据改动自动提炼一句简明中文 ` + "`note`" + `（版本更新说明）。
-
-## 步骤 4：执行发布
-
-调用 MCP 工具 ` + "`devsite_publish`" + `（严禁使用 ` + "`curl`" + ` 手动拼装远端 API）：
-- 传入 ` + "`dir`" + `、` + "`projectSlug`" + `、` + "`entry`" + `、` + "`note`" + `、` + "`access`" + `、` + "`ttl`" + `、` + "`runBuild`" + `（按需）与 ` + "`dryRun: false`" + `。
-- 若返回 ` + "`ERR_AUTH_REQUIRED`" + `，提示用户在终端执行 ` + "`devsite login`" + ` 后重试。
-
-## 步骤 5：输出标准交付卡片
-
-发布成功后向用户输出包含项目与版本、在线预览链接、锁定版本链接、访问策略与有效期的交付卡片，并提示可调用 ` + "`devsite_open_panel`" + ` 打开侧边栏面板进行预览或管理历史版本。
+1. 确认目标原型目录或 HTML 文件真实存在，且不包含 ` + "`.env`" + `、` + "`.git/`" + `、` + "`node_modules/`" + `、` + "`*.pem`" + `、` + "`*.key`" + `、` + "`credentials.json`" + `。
+2. 调用 ` + "`devsite_publish`" + ` 先做 ` + "`dryRun: true`" + ` 预扫描，确认无 ` + "`ERR_FORBIDDEN_FILE`" + ` 且文件数合理。
+3. 未指定访问策略时向用户确认是否需要口令保护；提炼一句简明中文 ` + "`note`" + `。
+4. 调用 ` + "`devsite_publish`" + `（` + "`dryRun: false`" + `）；若返回 ` + "`ERR_AUTH_REQUIRED`" + `，调用 ` + "`devsite_open_panel`" + ` 并提示用户在面板内输入服务端地址与管理员密码完成连接，不要要求用户使用终端 CLI。
+5. 发布成功后输出精简交付卡片（项目/版本、在线预览链接、锁定版本链接、访问策略与有效期），并提示可通过 ` + "`devsite_open_panel`" + ` 打开侧边栏扫码分享或查看批注。
 `

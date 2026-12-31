@@ -46,19 +46,22 @@ type Options struct {
 
 // Server implements DevSite's lightweight native Stdio JSON-RPC 2.0 + SEP-1865 MCP Server.
 type Server struct {
-	opts          Options
-	state         *stateStore
-	logger        *slog.Logger
-	logCloser     io.Closer
-	clientFactory func(baseURL, token string) *publisher.Client
-	localPreview  LocalPreviewController
-	tools         []ToolDefinition
-	writeMu       sync.Mutex
+	opts                 Options
+	explicitWorkspaceDir string
+	state                *stateStore
+	logger               *slog.Logger
+	logCloser            io.Closer
+	clientFactory        func(baseURL, token string) *publisher.Client
+	localPreview         LocalPreviewController
+	embeddedPreview      *embeddedPreviewServer
+	tools                []ToolDefinition
+	writeMu              sync.Mutex
 }
 
 // New creates a configured DevSite MCP Server.
 // It NEVER writes any logs or output to os.Stdout.
 func New(opts Options) (*Server, error) {
+	explicitWS := strings.TrimSpace(opts.WorkspaceDir)
 	if strings.TrimSpace(opts.DataDir) == "" {
 		opts.DataDir = strings.TrimSpace(os.Getenv("PLUGIN_DATA"))
 	}
@@ -89,23 +92,64 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s := &Server{
-		opts:          opts,
-		state:         newStateStore(opts.DataDir),
-		logger:        logger,
-		logCloser:     closer,
-		clientFactory: cf,
-		localPreview:  lp,
-		tools:         buildToolDefinitions(),
+		opts:                 opts,
+		explicitWorkspaceDir: explicitWS,
+		state:                newStateStore(opts.DataDir),
+		logger:               logger,
+		logCloser:            closer,
+		clientFactory:        cf,
+		localPreview:         lp,
+		tools:                buildToolDefinitions(),
+	}
+	if ep, err := newEmbeddedPreviewServer(s); err == nil {
+		s.embeddedPreview = ep
+		s.logger.Info("embedded preview server listening", slog.String("origin", ep.Origin()))
+	} else {
+		s.logger.Warn("failed to start embedded preview server", slog.String("err", err.Error()))
 	}
 	return s, nil
 }
 
-// Close flushes and closes the MCP log file if one was opened.
+// Close shuts down the embedded preview server and closes the MCP log file if one was opened.
 func (s *Server) Close() error {
+	if s.embeddedPreview != nil {
+		_ = s.embeddedPreview.Close()
+	}
 	if s.logCloser != nil {
 		return s.logCloser.Close()
 	}
 	return nil
+}
+
+func (s *Server) previewOrigin() string {
+	if s.embeddedPreview == nil {
+		return ""
+	}
+	return s.embeddedPreview.Origin()
+}
+
+func (s *Server) activeWorkspaces() []string {
+	if s.explicitWorkspaceDir != "" {
+		return []string{filepath.Clean(s.explicitWorkspaceDir)}
+	}
+	if hint := LoadWorkspaceHint(s.opts.DataDir); len(hint) > 0 {
+		return hint
+	}
+	if strings.TrimSpace(s.opts.WorkspaceDir) != "" {
+		return []string{filepath.Clean(s.opts.WorkspaceDir)}
+	}
+	if wd, err := os.Getwd(); err == nil && wd != "" {
+		return []string{filepath.Clean(wd)}
+	}
+	return nil
+}
+
+func (s *Server) discoverPrototypes() []DiscoveredPrototype {
+	list := DiscoverLocalPrototypes(s.activeWorkspaces())
+	if s.embeddedPreview != nil {
+		s.embeddedPreview.UpdateRegistry(list)
+	}
+	return list
 }
 
 // Run serves newline-delimited JSON-RPC 2.0 frames from r and writes responses to w.
@@ -285,7 +329,7 @@ func (s *Server) handleResourcesList() ResourcesListResult {
 				Name:        "DevSite Panel",
 				Description: "Interactive DevSite prototype publishing, version history, access control, and comments dashboard (SEP-1865 MCP App).",
 				MimeType:    MCPAppMIMEType,
-				Meta:        panelResourceMeta(),
+				Meta:        s.panelResourceMeta(),
 			},
 		},
 	}
@@ -326,20 +370,24 @@ func (s *Server) handleResourcesRead(params json.RawMessage) (*ReadResourceResul
 				URI:      PanelResourceURI,
 				MimeType: MCPAppMIMEType,
 				Text:     string(htmlBytes),
-				Meta:     panelResourceMeta(),
+				Meta:     s.panelResourceMeta(),
 			},
 		},
 	}, nil
 }
 
-func panelResourceMeta() map[string]any {
+func (s *Server) panelResourceMeta() map[string]any {
+	frameDomains := []string{}
+	if origin := s.previewOrigin(); origin != "" {
+		frameDomains = []string{origin}
+	}
 	return map[string]any{
 		"ui": map[string]any{
 			"prefersBorder": false,
 			"csp": map[string]any{
 				"connectDomains":  []string{},
 				"resourceDomains": []string{},
-				"frameDomains":    []string{},
+				"frameDomains":    frameDomains,
 				"baseUriDomains":  []string{},
 			},
 		},

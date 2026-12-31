@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"mime/multipart"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
@@ -657,6 +658,138 @@ func (c *Client) UpdateComment(ctx context.Context, projectRef, commentID string
 		return nil, err
 	}
 	return &out, nil
+}
+
+// LoginAndMintToken authenticates with the server admin password using an in-memory cookie jar
+// and immediately mints a dedicated API token (dsk_*). Neither the password nor the token is logged.
+func (c *Client) LoginAndMintToken(ctx context.Context, adminPassword, tokenName string) (string, error) {
+	if c.BaseURL == "" {
+		return "", domain.NewError(domain.ErrInvalidRequest, "remote base URL is empty")
+	}
+	if strings.TrimSpace(adminPassword) == "" {
+		return "", domain.NewError(domain.ErrInvalidRequest, "admin password is required")
+	}
+	name := strings.TrimSpace(tokenName)
+	if name == "" {
+		name = "agy-plugin"
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInternal, "create cookie jar", err)
+	}
+	timeout := defaultClientTimeout
+	var transport http.RoundTripper
+	if c.HTTPClient != nil {
+		if c.HTTPClient.Timeout > 0 {
+			timeout = c.HTTPClient.Timeout
+		}
+		transport = c.HTTPClient.Transport
+	}
+	hc := &http.Client{
+		Jar:       jar,
+		Timeout:   timeout,
+		Transport: transport,
+	}
+
+	// 1. Login via admin password to acquire HttpOnly session cookie.
+	loginBody, err := json.Marshal(map[string]string{"password": adminPassword})
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInternal, "marshal login request", err)
+	}
+	loginReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v1/auth/login", bytes.NewReader(loginBody))
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInvalidRequest, "build login request", err)
+	}
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginReq.Header.Set("Accept", "application/json")
+	loginReq.Header.Set("Origin", c.BaseURL)
+	loginReq.Header.Set("User-Agent", "devsite-cli/"+version.Version)
+
+	loginResp, err := hc.Do(loginReq)
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInternal, redact.String(err.Error()), err)
+	}
+	loginBytes, _ := io.ReadAll(io.LimitReader(loginResp.Body, 1<<20))
+	_ = loginResp.Body.Close()
+	if loginResp.StatusCode < 200 || loginResp.StatusCode >= 300 {
+		return "", parseAPIError(loginResp.StatusCode, loginBytes)
+	}
+
+	// 2. Mint a dedicated API token using the session cookie (Origin passes CSRF check).
+	tokenBody, err := json.Marshal(map[string]any{
+		"name":       name,
+		"scopes":     []string{"read", "publish", "comment", "admin"},
+		"expires_in": "never",
+	})
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInternal, "marshal token request", err)
+	}
+	tokenReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v1/tokens", bytes.NewReader(tokenBody))
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInvalidRequest, "build token request", err)
+	}
+	tokenReq.Header.Set("Content-Type", "application/json")
+	tokenReq.Header.Set("Accept", "application/json")
+	tokenReq.Header.Set("Origin", c.BaseURL)
+	tokenReq.Header.Set("User-Agent", "devsite-cli/"+version.Version)
+
+	tokenResp, err := hc.Do(tokenReq)
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInternal, redact.String(err.Error()), err)
+	}
+	tokenBytes, _ := io.ReadAll(io.LimitReader(tokenResp.Body, 1<<20))
+	_ = tokenResp.Body.Close()
+	if tokenResp.StatusCode < 200 || tokenResp.StatusCode >= 300 {
+		return "", parseAPIError(tokenResp.StatusCode, tokenBytes)
+	}
+
+	var out struct {
+		PlainToken string `json:"plain_token"`
+	}
+	if err := json.Unmarshal(tokenBytes, &out); err != nil {
+		return "", domain.WrapError(domain.ErrInternal, "decode minted token response", err)
+	}
+	plain := strings.TrimSpace(out.PlainToken)
+	if plain == "" {
+		return "", domain.NewError(domain.ErrInternal, "server did not return plain_token")
+	}
+	return plain, nil
+}
+
+// GetBlob downloads raw content-addressed blob bytes and its Content-Type header.
+func (c *Client) GetBlob(ctx context.Context, sha256Hex string) ([]byte, string, error) {
+	if c.BaseURL == "" {
+		return nil, "", domain.NewError(domain.ErrInvalidRequest, "remote base URL is empty")
+	}
+	hash := strings.TrimSpace(strings.ToLower(sha256Hex))
+	if hash == "" {
+		return nil, "", domain.NewError(domain.ErrInvalidRequest, "blob sha256 is required")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v1/blobs/"+url.PathEscape(hash), nil)
+	if err != nil {
+		return nil, "", domain.WrapError(domain.ErrInvalidRequest, "build get blob request", err)
+	}
+	c.applyCommonHeaders(req)
+
+	hc := c.HTTPClient
+	if hc == nil {
+		hc = &http.Client{Timeout: defaultClientTimeout}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, "", domain.WrapError(domain.ErrInternal, redact.String(err.Error()), err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024*1024))
+	if err != nil {
+		return nil, "", domain.WrapError(domain.ErrInternal, "read blob body", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", parseAPIError(resp.StatusCode, body)
+	}
+	return body, resp.Header.Get("Content-Type"), nil
 }
 
 // --- Internal HTTP / Retry Helpers ---

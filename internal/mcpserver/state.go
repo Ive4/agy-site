@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
@@ -11,6 +12,21 @@ import (
 	"time"
 )
 
+const randomSlugAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+
+// PrototypeBinding links a local discovered prototype ID to its remote random-slug site.
+// Never store tokens or passwords here.
+type PrototypeBinding struct {
+	ProtoID          string `json:"protoId"`
+	TargetPath       string `json:"targetPath"`
+	Title            string `json:"title,omitempty"`
+	ProjectSlug      string `json:"projectSlug"`
+	RemoteBaseURL    string `json:"remoteBaseUrl"`
+	LastPublishedVer int    `json:"lastPublishedVer"`
+	LastContentHash  string `json:"lastContentHash,omitempty"`
+	PublishedAt      string `json:"publishedAt,omitempty"`
+}
+
 // UIPrefs stores non-sensitive MCP App UI preferences persisted in ${PLUGIN_DATA}/state.json.
 type UIPrefs struct {
 	LastProjectSlug string `json:"lastProjectSlug,omitempty"`
@@ -20,9 +36,66 @@ type UIPrefs struct {
 // PluginState holds non-sensitive runtime state persisted to ${PLUGIN_DATA}/state.json.
 // NEVER store API tokens, passwords, or secrets here.
 type PluginState struct {
-	UIPrefs        UIPrefs        `json:"uiPrefs"`
-	LastPublished  map[string]int `json:"lastPublished,omitempty"`
-	UpdatedAt      string         `json:"updatedAt,omitempty"`
+	UIPrefs       UIPrefs                     `json:"uiPrefs"`
+	LastPublished map[string]int              `json:"lastPublished,omitempty"`
+	Bindings      map[string]PrototypeBinding `json:"bindings,omitempty"`
+	LastProtoID   string                      `json:"lastProtoId,omitempty"`
+	UpdatedAt     string                      `json:"updatedAt,omitempty"`
+}
+
+// GenerateRandomSlug returns a collision-resistant 8-character lowercase alphanumeric slug.
+func GenerateRandomSlug() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		// Deterministic time fallback only if OS CSPRNG fails.
+		ns := time.Now().UnixNano()
+		for i := range b {
+			b[i] = randomSlugAlphabet[int((ns>>uint(i*4))&0x7f)%len(randomSlugAlphabet)]
+		}
+		return string(b)
+	}
+	for i := range b {
+		b[i] = randomSlugAlphabet[int(b[i])%len(randomSlugAlphabet)]
+	}
+	return string(b)
+}
+
+// LoadWorkspaceHint reads ${PLUGIN_DATA}/workspace.json written by the SessionStart hook.
+func LoadWorkspaceHint(dataDir string) []string {
+	d := strings.TrimSpace(dataDir)
+	if d == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(d, "workspace.json"))
+	if err != nil {
+		return nil
+	}
+	var hint struct {
+		Cwd            string   `json:"cwd"`
+		WorkspacePaths []string `json:"workspacePaths"`
+	}
+	if err := json.Unmarshal(raw, &hint); err != nil {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	var out []string
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
+		}
+		clean := filepath.Clean(p)
+		if _, ok := seen[clean]; ok {
+			return
+		}
+		seen[clean] = struct{}{}
+		out = append(out, clean)
+	}
+	add(hint.Cwd)
+	for _, wp := range hint.WorkspacePaths {
+		add(wp)
+	}
+	return out
 }
 
 type stateStore struct {
@@ -48,6 +121,7 @@ func (s *stateStore) Load() PluginState {
 	st := PluginState{
 		UIPrefs:       UIPrefs{ActiveTab: "overview"},
 		LastPublished: map[string]int{},
+		Bindings:      map[string]PrototypeBinding{},
 	}
 	p := s.statePath()
 	if p == "" {
@@ -67,6 +141,9 @@ func (s *stateStore) Load() PluginState {
 	if parsed.LastPublished == nil {
 		parsed.LastPublished = map[string]int{}
 	}
+	if parsed.Bindings == nil {
+		parsed.Bindings = map[string]PrototypeBinding{}
+	}
 	return parsed
 }
 
@@ -84,6 +161,9 @@ func (s *stateStore) Save(st PluginState) error {
 	}
 	if st.LastPublished == nil {
 		st.LastPublished = map[string]int{}
+	}
+	if st.Bindings == nil {
+		st.Bindings = map[string]PrototypeBinding{}
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
