@@ -216,9 +216,9 @@ func (s *Server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, err := s.authorizeViewerOrToken(r, proj, true, domain.ScopeComment, domain.ScopePublish, domain.ScopeAdmin)
-	if err != nil {
-		writeError(w, r, err)
+	p := principalFromContext(ctx)
+	if p == nil {
+		writeError(w, r, domain.NewError(domain.ErrUnauthenticated, "authentication required"))
 		return
 	}
 
@@ -377,6 +377,12 @@ func (s *Server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+
+	s.appendAudit(ctx, s.store, p.Actor, "comment.create", "comment", cmt.ID, map[string]any{
+		"project_id": proj.ID,
+		"kind":       cmt.Kind,
+		"page_path":  cmt.PagePath,
+	})
 
 	if s.webhooks != nil {
 		actor := cmt.AuthorName

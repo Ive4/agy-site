@@ -320,21 +320,47 @@ func TestCollabProjectsSpecsDiffBriefAssetsAndWebhooks(t *testing.T) {
 		t.Fatalf("binary file read = %d, want 400", resp.StatusCode)
 	}
 
-	// 5. Dual-track comments: anonymous cannot create spec, can create review; admin creates persistent spec.
+	// 5. Dual-track comments: ALL comment writes require authentication.
+	// Anonymous POST fails with 401 for both spec and review.
 	resp = doAPIJSON(t, ts, http.MethodPost, "/api/v1/projects/checkout-v2/comments", "", map[string]any{
 		"author_name": "Anon", "body": "Sneaky spec", "kind": "spec",
 	})
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("anonymous spec comment = %d, want 403", resp.StatusCode)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous spec comment = %d, want 401", resp.StatusCode)
 	}
 
 	resp = doAPIJSON(t, ts, http.MethodPost, "/api/v1/projects/checkout-v2/comments", "", map[string]any{
 		"author_name": "Visitor", "body": "Nice layout", "kind": "review",
 	})
 	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous review comment = %d, want 401", resp.StatusCode)
+	}
+
+	// Read-only token fails with 403.
+	resp = doAPIJSON(t, ts, http.MethodPost, "/api/v1/projects/checkout-v2/comments", readTok, map[string]any{
+		"author_name": "Reader", "body": "No write scope", "kind": "review",
+	})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("read-only token review comment = %d, want 403", resp.StatusCode)
+	}
+
+	// Comment-scoped token can create review comments.
+	commentTok, cmtPrefix, cmtHash := auth.GenerateAPIToken()
+	if err := srv.store.CreateAPIToken(context.Background(), &domain.APIToken{
+		ID: "tok_comment_test", Name: "Reviewer", TokenPrefix: cmtPrefix, TokenHash: cmtHash,
+		Scopes: []domain.TokenScope{domain.ScopeRead, domain.ScopeComment},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resp = doAPIJSON(t, ts, http.MethodPost, "/api/v1/projects/checkout-v2/comments", commentTok, map[string]any{
+		"author_name": "Reviewer", "body": "Nice layout", "kind": "review",
+	})
+	resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("anonymous review comment = %d, want 201", resp.StatusCode)
+		t.Fatalf("comment-scoped token review comment = %d, want 201", resp.StatusCode)
 	}
 
 	resp = doAPIJSON(t, ts, http.MethodPost, "/api/v1/projects/checkout-v2/comments", adminTok, map[string]any{

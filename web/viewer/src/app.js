@@ -432,6 +432,28 @@
     return Boolean(cfg.canEditSpecs || cfg.isAdmin);
   }
 
+  function canWrite() {
+    return canEditSpecs();
+  }
+
+  function handleUnauthorizedWrite() {
+    if (state.cfg) {
+      state.cfg.isAdmin = false;
+      state.cfg.canEditSpecs = false;
+    }
+    state.annotPlacing = false;
+    state.draftPin = null;
+    state.replyingToId = null;
+    state.editingPageSpec = false;
+    state.loginOpen = true;
+    renderToolbarOnly();
+    renderLeftPanel();
+    renderOverlays();
+    renderRightPanel();
+    renderLoginModal();
+    showToast('请先登录后再提交');
+  }
+
   function extractLinkedAssetsFromHTML(htmlText, basePagePath) {
     const found = new Set();
     if (!htmlText) return [];
@@ -481,6 +503,7 @@
     currentPage: 'index.html',
     currentRoute: '',
     qrOpen: false,
+    loginOpen: false,
     docModal: null, // { title, path, content, loading, error }
     editingPageSpec: false,
     specDraftTitle: '',
@@ -750,6 +773,10 @@
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
+      if (res.status === 401) {
+        handleUnauthorizedWrite();
+        throw new Error('请先登录后再提交');
+      }
       let msg = '提交失败';
       try {
         const err = await res.json();
@@ -773,6 +800,10 @@
         body: JSON.stringify({ resolved: !comment.resolved }),
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          handleUnauthorizedWrite();
+          return;
+        }
         showToast('更新状态失败（可能需要管理员权限）');
         return;
       }
@@ -802,6 +833,11 @@
         }),
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          state.specSaving = false;
+          handleUnauthorizedWrite();
+          return;
+        }
         let msg = '保存页面说明失败';
         try {
           const err = await res.json();
@@ -1175,6 +1211,95 @@
     document.body.appendChild(backdrop);
   }
 
+  function renderLoginModal() {
+    document.querySelectorAll('.modal-backdrop[data-modal="login"]').forEach((n) => n.remove());
+    if (!state.loginOpen) return;
+
+    const pwInput = el('input', {
+      class: 'input',
+      type: 'password',
+      placeholder: '请输入管理员密码',
+      autocomplete: 'current-password',
+    });
+    const errBox = el('div', { style: 'color:var(--ds-danger);font-size:12px;display:none;width:100%;text-align:left;' });
+    const submitBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, '登录');
+    const cancelBtn = el('button', { class: 'btn btn-sm', type: 'button' }, '取消');
+    cancelBtn.addEventListener('click', () => { state.loginOpen = false; renderLoginModal(); });
+
+    const form = el('form', { style: 'width:100%;display:flex;flex-direction:column;gap:10px;' },
+      el('div', { style: 'font-size:12.5px;color:var(--ds-text-muted);text-align:left;' }, '提交标注、回复讨论或编辑需求说明前，请先登录管理员账号。'),
+      pwInput,
+      errBox,
+      el('div', { class: 'row', style: 'justify-content:flex-end;' }, cancelBtn, submitBtn),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = pwInput.value;
+      if (!password) {
+        errBox.textContent = '请输入密码';
+        errBox.style.display = 'block';
+        return;
+      }
+      submitBtn.disabled = true;
+      errBox.style.display = 'none';
+      try {
+        const res = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        if (!res.ok) {
+          let msg = '登录失败，请检查密码';
+          try {
+            const err = await res.json();
+            msg = err?.error?.message || msg;
+          } catch { /* ignore */ }
+          errBox.textContent = msg;
+          errBox.style.display = 'block';
+          submitBtn.disabled = false;
+          return;
+        }
+        if (state.cfg) {
+          state.cfg.isAdmin = true;
+          state.cfg.canEditSpecs = true;
+        }
+        state.loginOpen = false;
+        renderLoginModal();
+        showToast('登录成功，已解锁标注与编辑权限');
+        await Promise.all([enrichMeta(), loadComments()]);
+        renderToolbarOnly();
+        renderLeftPanel();
+        renderOverlays();
+        renderRightPanel();
+      } catch {
+        errBox.textContent = '网络错误，请重试';
+        errBox.style.display = 'block';
+        submitBtn.disabled = false;
+      }
+    });
+
+    const backdrop = el('div', { class: 'modal-backdrop', 'data-modal': 'login', role: 'dialog', 'aria-modal': 'true', 'aria-label': '登录' },
+      el('div', { class: 'modal', style: 'max-width:360px;' },
+        el('div', { class: 'row', style: 'width:100%;justify-content:space-between;' },
+          el('strong', undefined, '登录以继续协作'),
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            'aria-label': '关闭登录弹窗',
+            onclick: () => { state.loginOpen = false; renderLoginModal(); },
+          }, '关闭'),
+        ),
+        form,
+      ),
+    );
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) { state.loginOpen = false; renderLoginModal(); }
+    });
+    document.body.appendChild(backdrop);
+    setTimeout(() => pwInput.focus(), 0);
+  }
+
   function renderDocModal() {
     document.querySelectorAll('.modal-backdrop[data-modal="doc"]').forEach((n) => n.remove());
     if (!state.docModal) return;
@@ -1377,6 +1502,16 @@
       renderLeftPanel();
     });
 
+    const loginBtn = !canWrite()
+      ? el('button', { class: 'tb-btn', type: 'button', title: '登录后可发布标注与编辑', 'aria-label': '登录' }, '登录')
+      : null;
+    if (loginBtn) {
+      loginBtn.addEventListener('click', () => {
+        state.loginOpen = true;
+        renderLoginModal();
+      });
+    }
+
     return el('div', { class: 'toolbar-wrap' },
       el('header', { class: 'toolbar', role: 'toolbar', 'aria-label': '预览工具栏' },
         backBtn,
@@ -1392,7 +1527,7 @@
         vpGroup,
         fsBtn,
         el('div', { class: 'tb-sep hide-mobile' }),
-        el('div', { class: 'tb-group' }, copyBtn, qrBtn, annotBtn, themeBtn, collapseBtn),
+        el('div', { class: 'tb-group' }, copyBtn, qrBtn, annotBtn, loginBtn, themeBtn, collapseBtn),
       ),
     );
   }
@@ -1567,6 +1702,10 @@
     const tipSlot = document.getElementById('ds-annot-tip');
     if (!overlay || !tipSlot) return;
 
+    if (!canWrite()) {
+      state.annotPlacing = false;
+      state.draftPin = null;
+    }
     const defaultKind = state.mode === 'specs' && canEditSpecs() ? 'spec' : 'review';
     tipSlot.replaceChildren();
     if (state.annotPlacing) {
@@ -1798,11 +1937,25 @@
     const { topLevel, repliesMap } = partitionComments();
     const filtered = filterTopLevel(topLevel);
 
-    const placeBtn = el('button', {
-      class: `btn btn-sm ${state.annotPlacing ? 'btn-spec' : ''}`,
-      type: 'button',
-    }, icon('pin'), state.annotPlacing ? '退出打点' : '打点批注');
+    const writable = canWrite();
+    if (!writable && state.annotPlacing) state.annotPlacing = false;
+    if (!writable && state.draftPin) state.draftPin = null;
+
+    const placeBtn = writable
+      ? el('button', {
+          class: `btn btn-sm ${state.annotPlacing ? 'btn-spec' : ''}`,
+          type: 'button',
+        }, icon('pin'), state.annotPlacing ? '退出打点' : '打点批注')
+      : el('button', {
+          class: 'btn btn-sm btn-primary',
+          type: 'button',
+        }, '登录后批注');
     placeBtn.addEventListener('click', () => {
+      if (!canWrite()) {
+        state.loginOpen = true;
+        renderLoginModal();
+        return;
+      }
       state.annotPlacing = !state.annotPlacing;
       if (!state.annotPlacing) state.draftPin = null;
       renderOverlays();
@@ -1876,7 +2029,10 @@
 
     const body = el('div', { class: 'drawer-body' });
     if (filtered.length === 0) {
-      body.appendChild(el('div', { class: 'empty-note' }, '暂无匹配批注。点击右上角“打点批注”即可在画布上打点或拖拽框选。'));
+      body.appendChild(el('div', { class: 'empty-note' },
+        writable
+          ? '暂无匹配批注。点击右上角“打点批注”即可在画布上打点或拖拽框选。'
+          : '暂无匹配批注。请先登录后添加标注或回复。'));
     } else {
       filtered.forEach((c, idx) => {
         const kind = c.kind === 'spec' ? 'spec' : 'review';
@@ -1886,18 +2042,26 @@
         const isInherited = Boolean(c.persistent && c.version_num && cfg.version && Number(c.version_num) !== Number(cfg.version));
         const replies = repliesMap.get(c.id) || [];
 
-        const toggleBtn = el('button', { class: 'btn btn-xs', type: 'button' }, c.resolved ? '已解决 ↺' : '标记已解决');
-        toggleBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          void toggleCommentResolved(c);
-        });
+        const toggleBtn = writable
+          ? el('button', { class: 'btn btn-xs', type: 'button' }, c.resolved ? '已解决 ↺' : '标记已解决')
+          : null;
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void toggleCommentResolved(c);
+          });
+        }
 
-        const replyBtn = el('button', { class: 'btn btn-xs', type: 'button' }, icon('reply'), `回复${replies.length ? ` (${replies.length})` : ''}`);
-        replyBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          state.replyingToId = state.replyingToId === c.id ? null : c.id;
-          renderRightPanel();
-        });
+        const replyBtn = writable
+          ? el('button', { class: 'btn btn-xs', type: 'button' }, icon('reply'), `回复${replies.length ? ` (${replies.length})` : ''}`)
+          : null;
+        if (replyBtn) {
+          replyBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.replyingToId = state.replyingToId === c.id ? null : c.id;
+            renderRightPanel();
+          });
+        }
 
         const card = el('article', {
           class: `comment-card ${kind} ${c.resolved ? 'resolved' : ''} ${state.highlightedId === c.id ? 'highlighted' : ''}`,
@@ -1937,7 +2101,7 @@
           card.appendChild(rList);
         }
 
-        if (state.replyingToId === c.id) {
+        if (writable && state.replyingToId === c.id) {
           const repInput = el('textarea', { class: 'textarea', placeholder: '输入回复内容…', style: 'min-height:48px;' });
           const repSend = el('button', { class: 'btn btn-primary btn-xs', type: 'submit' }, '发送回复');
           const repCancel = el('button', { class: 'btn btn-xs', type: 'button' }, '取消');
@@ -2427,6 +2591,14 @@
 
     overlay.addEventListener('mousedown', (e) => {
       if (!state.annotPlacing || e.button !== 0) return;
+      if (!canWrite()) {
+        state.annotPlacing = false;
+        state.loginOpen = true;
+        renderOverlays();
+        renderRightPanel();
+        renderLoginModal();
+        return;
+      }
       if (e.target.closest('.pin-composer, .pin, .annot-box')) return;
       e.preventDefault();
       const pt = calcNorm(e);
@@ -2459,6 +2631,15 @@
       const start = dragStart;
       dragStart = null;
       if (dragBoxEl) { dragBoxEl.remove(); dragBoxEl = null; }
+      if (!canWrite()) {
+        state.annotPlacing = false;
+        state.draftPin = null;
+        state.loginOpen = true;
+        renderOverlays();
+        renderRightPanel();
+        renderLoginModal();
+        return;
+      }
       const cur = calcNorm(e);
       const defaultKind = state.mode === 'specs' && canEditSpecs() ? 'spec' : 'review';
       if (start.moved) {
@@ -2495,6 +2676,7 @@
     renderRightPanel();
     renderDimLabel();
     renderQRModal();
+    renderLoginModal();
     void enrichMeta();
     void loadComments();
   }
@@ -2531,6 +2713,7 @@
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
     if (e.key === 'Escape') {
       if (dragStart) { dragStart = null; if (dragBoxEl) { dragBoxEl.remove(); dragBoxEl = null; } return; }
+      if (state.loginOpen) { state.loginOpen = false; renderLoginModal(); return; }
       if (state.docModal) { state.docModal = null; renderDocModal(); return; }
       if (state.qrOpen) { state.qrOpen = false; renderQRModal(); return; }
       if (state.draftPin) { state.draftPin = null; renderOverlays(); return; }
