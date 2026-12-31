@@ -157,7 +157,7 @@ func installPluginBundle(targetDir, goos string) error {
 			"enabled": true,
 			"PreToolUse": []map[string]any{
 				{
-					"matcher": ".*devsite_publish.*|.*devsite_delete.*|run_command",
+					"matcher": ".*devsite_.*|run_command",
 					"hooks": []map[string]any{
 						{
 							"type":    "command",

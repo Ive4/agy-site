@@ -312,16 +312,22 @@ func (s *Server) toolOpenPanel(ctx context.Context, raw json.RawMessage) *CallTo
 		}
 	}
 
-	// If caller provided a specific directory/file, focus the matching prototype ID.
+	// If caller provided a specific directory/file, remember it and focus the matching prototype ID.
 	preferredProtoID := ""
 	if strings.TrimSpace(in.Dir) != "" {
 		absDir := s.resolveDir(in.Dir)
+		s.rememberFocusTarget(absDir)
 		preferredProtoID = ComputeProtoID(absDir)
 	}
 
 	snapshot := s.buildBootstrapSnapshot(ctx, slug, tab, wsInfo, st)
 	if preferredProtoID != "" {
 		snapshot = s.applyActivePrototype(ctx, snapshot, preferredProtoID, st)
+		if activeID, _ := snapshot["activeProtoId"].(string); activeID == preferredProtoID {
+			_, _ = s.state.Update(func(u *PluginState) {
+				u.LastProtoID = preferredProtoID
+			})
+		}
 	}
 	authed, _ := snapshot["authenticated"].(bool)
 

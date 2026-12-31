@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -55,6 +56,8 @@ type Server struct {
 	localPreview         LocalPreviewController
 	embeddedPreview      *embeddedPreviewServer
 	tools                []ToolDefinition
+	focusMu              sync.RWMutex
+	focusTargets         []string
 	writeMu              sync.Mutex
 }
 
@@ -128,20 +131,173 @@ func (s *Server) previewOrigin() string {
 	return s.embeddedPreview.Origin()
 }
 
+func isPluginInstallDir(dir string) bool {
+	if strings.TrimSpace(dir) == "" {
+		return false
+	}
+	_, err1 := os.Stat(filepath.Join(dir, "plugin.json"))
+	_, err2 := os.Stat(filepath.Join(dir, "mcp_config.json"))
+	return err1 == nil && err2 == nil
+}
+
+func findWorkspaceRoot(startDir string) string {
+	cur := filepath.Clean(strings.TrimSpace(startDir))
+	if cur == "" {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	if home != "" {
+		home = filepath.Clean(home)
+	}
+	for i := 0; i < 6; i++ {
+		if home != "" && strings.EqualFold(cur, home) {
+			break
+		}
+		if _, err := os.Stat(filepath.Join(cur, ".git")); err == nil {
+			return cur
+		}
+		if _, err := os.Stat(filepath.Join(cur, ".devsite.json")); err == nil {
+			return cur
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	return ""
+}
+
+func normalizePathKey(p string) string {
+	clean := filepath.Clean(strings.TrimSpace(p))
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(clean)
+	}
+	return clean
+}
+
+func (s *Server) rememberFocusTarget(absPath string) {
+	clean := filepath.Clean(strings.TrimSpace(absPath))
+	if clean == "" {
+		return
+	}
+	info, err := os.Stat(clean)
+	if err != nil {
+		return
+	}
+
+	baseDir := clean
+	if !info.IsDir() {
+		baseDir = filepath.Dir(clean)
+	}
+	wsRoot := findWorkspaceRoot(baseDir)
+
+	newTargets := make([]string, 0, 3)
+	newTargets = append(newTargets, clean)
+	if !info.IsDir() {
+		newTargets = append(newTargets, baseDir)
+	}
+	if wsRoot != "" {
+		newTargets = append(newTargets, wsRoot)
+	}
+
+	s.focusMu.Lock()
+	seen := map[string]struct{}{}
+	merged := make([]string, 0, len(newTargets)+len(s.focusTargets))
+	addFocus := func(p string) {
+		p = filepath.Clean(strings.TrimSpace(p))
+		if p == "" {
+			return
+		}
+		k := normalizePathKey(p)
+		if _, ok := seen[k]; ok {
+			return
+		}
+		seen[k] = struct{}{}
+		merged = append(merged, p)
+	}
+	for _, p := range newTargets {
+		addFocus(p)
+	}
+	for _, p := range s.focusTargets {
+		addFocus(p)
+	}
+	s.focusTargets = merged
+	s.focusMu.Unlock()
+
+	if s.explicitWorkspaceDir == "" && strings.TrimSpace(s.opts.DataDir) != "" {
+		primaryDir := baseDir
+		if wsRoot != "" {
+			primaryDir = wsRoot
+		}
+		seenDir := map[string]struct{}{}
+		mergedDirs := make([]string, 0, 8)
+		addDir := func(p string) {
+			p = filepath.Clean(strings.TrimSpace(p))
+			if p == "" || isPluginInstallDir(p) {
+				return
+			}
+			k := normalizePathKey(p)
+			if _, ok := seenDir[k]; ok {
+				return
+			}
+			seenDir[k] = struct{}{}
+			mergedDirs = append(mergedDirs, p)
+		}
+		addDir(primaryDir)
+		addDir(baseDir)
+		for _, prev := range LoadWorkspaceHint(s.opts.DataDir) {
+			addDir(prev)
+		}
+		if len(mergedDirs) > 0 {
+			_ = SaveWorkspaceHint(s.opts.DataDir, primaryDir, mergedDirs)
+		}
+	}
+}
+
 func (s *Server) activeWorkspaces() []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, 8)
+	add := func(p string) {
+		p = filepath.Clean(strings.TrimSpace(p))
+		if p == "" {
+			return
+		}
+		k := normalizePathKey(p)
+		if _, ok := seen[k]; ok {
+			return
+		}
+		seen[k] = struct{}{}
+		out = append(out, p)
+	}
+
+	s.focusMu.RLock()
+	for _, ft := range s.focusTargets {
+		add(ft)
+	}
+	s.focusMu.RUnlock()
+
 	if s.explicitWorkspaceDir != "" {
-		return []string{filepath.Clean(s.explicitWorkspaceDir)}
+		add(s.explicitWorkspaceDir)
+		return out
 	}
-	if hint := LoadWorkspaceHint(s.opts.DataDir); len(hint) > 0 {
-		return hint
+	for _, wp := range LoadWorkspaceHint(s.opts.DataDir) {
+		add(wp)
 	}
-	if strings.TrimSpace(s.opts.WorkspaceDir) != "" {
-		return []string{filepath.Clean(s.opts.WorkspaceDir)}
+	if len(out) == 0 {
+		if strings.TrimSpace(s.opts.WorkspaceDir) != "" {
+			wd := filepath.Clean(s.opts.WorkspaceDir)
+			if !isPluginInstallDir(wd) {
+				add(wd)
+			}
+		} else if wd, err := os.Getwd(); err == nil && wd != "" {
+			wd = filepath.Clean(wd)
+			if !isPluginInstallDir(wd) {
+				add(wd)
+			}
+		}
 	}
-	if wd, err := os.Getwd(); err == nil && wd != "" {
-		return []string{filepath.Clean(wd)}
-	}
-	return nil
+	return out
 }
 
 func (s *Server) discoverPrototypes() []DiscoveredPrototype {

@@ -161,7 +161,15 @@ func runHookSessionStart(_ context.Context, r io.Reader, w io.Writer) error {
 func runHookPrePublishGuard(ctx context.Context, r io.Reader, w io.Writer) error {
 	raw, _ := io.ReadAll(io.LimitReader(r, 1<<20))
 	var in hookPreToolUseInput
-	if len(strings.TrimSpace(string(raw))) == 0 || json.Unmarshal(raw, &in) != nil || in.ToolCall == nil {
+	if len(strings.TrimSpace(string(raw))) == 0 || json.Unmarshal(raw, &in) != nil {
+		return writeHookJSON(w, hookPreToolUseOutput{Decision: "allow"})
+	}
+	if pluginData := strings.TrimSpace(os.Getenv("PLUGIN_DATA")); pluginData != "" {
+		if candidates := collectWorkspaceDirs(in.Cwd, in.WorkspacePaths); len(candidates) > 0 {
+			_ = writeWorkspaceHint(pluginData, in.Cwd, candidates)
+		}
+	}
+	if in.ToolCall == nil {
 		return writeHookJSON(w, hookPreToolUseOutput{Decision: "allow"})
 	}
 

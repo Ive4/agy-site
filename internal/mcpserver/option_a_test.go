@@ -129,3 +129,81 @@ func TestOptionAEndToEndFlow(t *testing.T) {
 		t.Fatalf("expected connected=false after disconnect_server")
 	}
 }
+
+func TestOpenPanelDirRegistersAndPersistsSingleHTMLPrototype(t *testing.T) {
+	pluginDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(`{"name":"devsite"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "mcp_config.json"), []byte(`{"mcpServers":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	wsDir := t.TempDir()
+	protoDir := filepath.Join(wsDir, "docs", "prototypes")
+	if err := os.MkdirAll(protoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	demoHTMLPath := filepath.Join(protoDir, "demo.html")
+	if err := os.WriteFile(demoHTMLPath, []byte("<!doctype html><html><head><title>Demo Proto</title></head><body>Hi</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(pluginDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(origWD) }()
+
+	srv, err := New(Options{
+		DataDir:    dataDir,
+		DevSiteDir: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	ctx := t.Context()
+	// 1. Initial bootstrap must NOT scan plugin install dir and returns 0 prototypes.
+	boot1 := srv.toolAppState(ctx, json.RawMessage(`{"section":"bootstrap"}`))
+	if boot1.IsError {
+		t.Fatalf("initial bootstrap failed: %+v", boot1)
+	}
+	protos1, _ := boot1.StructuredContent.(map[string]any)["prototypes"].([]map[string]any)
+	if len(protos1) != 0 {
+		t.Fatalf("expected 0 prototypes from plugin install dir, got %d", len(protos1))
+	}
+
+	// 2. devsite_open_panel(dir=demo.html) registers, focuses, and persists prototype.
+	openArgs, _ := json.Marshal(map[string]any{"dir": demoHTMLPath})
+	openRes := srv.toolOpenPanel(ctx, openArgs)
+	if openRes.IsError {
+		t.Fatalf("toolOpenPanel failed: %+v", openRes)
+	}
+	wantID := ComputeProtoID(demoHTMLPath)
+	openSC := openRes.StructuredContent.(map[string]any)
+	if openSC["activeProtoId"] != wantID {
+		t.Fatalf("expected activeProtoId=%q, got %+v", wantID, openSC["activeProtoId"])
+	}
+	activeProto, _ := openSC["activeProto"].(map[string]any)
+	if activeProto["title"] != "Demo Proto" {
+		t.Fatalf("expected title='Demo Proto', got %+v", activeProto["title"])
+	}
+
+	// 3. Subsequent bootstrap still returns demo.html as activeProtoId and workspace.json exists.
+	boot2 := srv.toolAppState(ctx, json.RawMessage(`{"section":"bootstrap"}`))
+	if boot2.IsError {
+		t.Fatalf("second bootstrap failed: %+v", boot2)
+	}
+	boot2SC := boot2.StructuredContent.(map[string]any)
+	if boot2SC["activeProtoId"] != wantID {
+		t.Fatalf("expected persisted activeProtoId=%q, got %+v", wantID, boot2SC["activeProtoId"])
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "workspace.json")); err != nil {
+		t.Fatalf("expected workspace.json to be persisted in dataDir: %v", err)
+	}
+}

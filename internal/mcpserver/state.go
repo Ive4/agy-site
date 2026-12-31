@@ -98,6 +98,50 @@ func LoadWorkspaceHint(dataDir string) []string {
 	return out
 }
 
+// SaveWorkspaceHint atomically writes ${PLUGIN_DATA}/workspace.json with non-sensitive workspace paths.
+func SaveWorkspaceHint(dataDir, cwd string, workspacePaths []string) error {
+	d := strings.TrimSpace(dataDir)
+	if d == "" {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	dedup := make([]string, 0, len(workspacePaths))
+	for _, wp := range workspacePaths {
+		wp = strings.TrimSpace(wp)
+		if wp == "" {
+			continue
+		}
+		clean := filepath.Clean(wp)
+		key := clean
+		if runtime.GOOS == "windows" {
+			key = strings.ToLower(key)
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		dedup = append(dedup, clean)
+	}
+	cleanCwd := strings.TrimSpace(cwd)
+	if cleanCwd != "" {
+		cleanCwd = filepath.Clean(cleanCwd)
+	}
+	if err := os.MkdirAll(d, 0o750); err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"cwd":            cleanCwd,
+		"workspacePaths": dedup,
+		"updatedAt":      time.Now().UTC().Format(time.RFC3339),
+	}
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	return writeFileAtomic(filepath.Join(d, "workspace.json"), raw, 0o600)
+}
+
 type stateStore struct {
 	mu      sync.Mutex
 	dataDir string

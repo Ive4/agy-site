@@ -96,7 +96,11 @@ func DiscoverLocalPrototypes(workspaces []string) []DiscoveredPrototype {
 			continue
 		}
 		info, err := os.Stat(absWS)
-		if err != nil || !info.IsDir() {
+		if err != nil {
+			continue
+		}
+		if !info.IsDir() {
+			discoverStandaloneHTML(absWS, add)
 			continue
 		}
 		walkDiscover(absWS, 0, add)
@@ -191,34 +195,40 @@ func walkDiscover(dir string, depth int, add func(DiscoveredPrototype)) {
 			continue
 		}
 
-		ext := filepath.Ext(lower)
-		if ext != ".html" && ext != ".htm" {
-			continue
-		}
-		if safepath.IsHardForbidden(name) {
-			continue
-		}
-		linfo, err := os.Lstat(full)
-		if err != nil || linfo.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		hash := hashSingleFile(full, linfo)
-		title := extractHTMLTitle(full)
-		if title == "" {
-			base := strings.TrimSuffix(name, filepath.Ext(name))
-			title = friendlyName(base)
-		}
-		add(DiscoveredPrototype{
-			ID:           ComputeProtoID(full),
-			Title:        title,
-			TargetPath:   full,
-			RootDir:      dir,
-			Entry:        name,
-			SingleFile:   true,
-			LastModified: linfo.ModTime().UTC(),
-			ContentHash:  hash,
-		})
+		discoverStandaloneHTML(full, add)
 	}
+}
+
+func discoverStandaloneHTML(full string, add func(DiscoveredPrototype)) {
+	name := filepath.Base(full)
+	lower := strings.ToLower(name)
+	ext := filepath.Ext(lower)
+	if ext != ".html" && ext != ".htm" {
+		return
+	}
+	if safepath.IsHardForbidden(name) {
+		return
+	}
+	linfo, err := os.Lstat(full)
+	if err != nil || linfo.IsDir() || linfo.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	hash := hashSingleFile(full, linfo)
+	title := extractHTMLTitle(full)
+	if title == "" {
+		base := strings.TrimSuffix(name, filepath.Ext(name))
+		title = friendlyName(base)
+	}
+	add(DiscoveredPrototype{
+		ID:           ComputeProtoID(full),
+		Title:        title,
+		TargetPath:   full,
+		RootDir:      filepath.Dir(full),
+		Entry:        name,
+		SingleFile:   true,
+		LastModified: linfo.ModTime().UTC(),
+		ContentHash:  hash,
+	})
 }
 
 func findExactName(entries []fs.DirEntry, lowerTarget string) string {
